@@ -1,4 +1,4 @@
-// Bring-up smoke test: AMOLED + touch + IMU + LVGL next to esp-base (WiFi, web
+// Bring-up smoke test: AMOLED + touch + IMU + PMU + LVGL next to esp-base (WiFi, web
 // console, OTA). Display/touch code follows examples/06_LVGL_Arduino_v9.
 #include <Arduino.h>
 #include <Wire.h>
@@ -8,7 +8,8 @@
 #include "Arduino_DriveBus_Library.h"
 #include "SensorQMI8658.hpp"
 #include "ImuCal.h"
-#include "pin_config.h"
+#include "pin_config.h"  // also selects the AXP2101 for XPowersLib: keep it above
+#include "XPowersLib.h"
 
 static constexpr uint32_t LVGL_BUFFER_LINES = 20;  // 410 * 20 * 2 = 16 KB of the C6's RAM
 // Safety net only: with the hardware reset below, attempt 1 should succeed.
@@ -87,6 +88,26 @@ static void imuPoll() {
   for (int k = 0; k < 3; ++k) {
     acc[k] = rawAcc[k] - cal.accOff[k];
     gyr[k] = rawGyr[k] - cal.gyrOff[k];
+  }
+}
+
+static XPowersPMU pmu;
+static bool pmuOk = false;
+static char powerText[48] = "pmu FAILED";
+
+static void pmuPoll() {
+  static uint32_t last = 0;
+  if (!pmuOk || millis() - last < 1000) return;
+  last = millis();
+  static const char *const CHARGER[] = {"trickle", "pre", "CC", "CV", "done", "off"};
+  const char *usb = pmu.isVbusIn() ? "usb in" : "no usb";
+  const int percent = pmu.getBatteryPercent();  // -1 = no battery connected
+  if (percent < 0) {
+    snprintf(powerText, sizeof(powerText), "bat none, %s", usb);
+  } else {
+    const uint8_t state = pmu.getChargerStatus();
+    snprintf(powerText, sizeof(powerText), "bat %d%% %u mV\nchg %s, %s", percent, pmu.getBattVoltage(),
+             state < 6 ? CHARGER[state] : "?", usb);
   }
 }
 
@@ -174,6 +195,23 @@ void setup() {
     LOG_W("imu init failed, continuing without it");
   }
 
+  // The AXP2101 is only read: measurements are switched on, charger and rail
+  // settings stay as the board ships them. The boot log shows what they are.
+  pmuOk = pmu.begin(Wire, AXP2101_SLAVE_ADDRESS, IIC_SDA, IIC_SCL);
+  if (pmuOk) {
+    pmu.enableBattDetection();
+    pmu.enableBattVoltageMeasure();
+    pmu.enableVbusVoltageMeasure();
+    static const uint16_t TARGET_MV[] = {0, 4000, 4100, 4200, 4350, 4400};
+    const uint8_t target = pmu.getChargeTargetVoltage();
+    const uint8_t current = pmu.getChargerConstantCurr();
+    LOG_I("pmu ready, charger set to %u mV, %u mA", target < 6 ? TARGET_MV[target] : 0,
+          current <= 8 ? current * 25 : 200 + (current - 8) * 100);
+  } else {
+    LOG_W("pmu init failed, continuing without it");
+  }
+
+
   lv_init();
   lv_tick_set_cb([]() -> uint32_t { return millis(); });
   const size_t bufBytes = LCD_WIDTH * LVGL_BUFFER_LINES * 2;
@@ -210,6 +248,7 @@ void loop() {
   base.loop();
   if (!statusLabel) return;
   imuPoll();
+  pmuPoll();
   lv_timer_handler();
 
   static uint32_t last = 0;
@@ -222,14 +261,14 @@ void loop() {
       strcpy(calLine, "\ncal");
       for (int f = 0; f < 6; ++f) strcat(strcat(calLine, " "), cal.faces & (1 << f) ? AXIS_NAMES[f] : "..");
     }
-    char text[260];
+    char text[360];
     snprintf(text, sizeof(text),
-             "ROADCOM %s\n%s\nheap %lu KB (min %lu)\ntouch %s %d,%d\n"
-             "acc %+.2f %+.2f %+.2f g\nup %s\ngyr %+.0f %+.0f %+.0f dps\nrot %s%s",
-             FW_VERSION, base.wifi().isConnected() ? base.wifi().localIP().toString().c_str() : base.wifi().apSsid().c_str(),
+             "ROADCOM %s\n%s\n%s\nheap %lu KB (min %lu)\ntouch %s %d,%d\n"
+             "acc %+.2f %+.2f %+.2f g\nup %s\ngyr %+.0f %+.0f %+.0f dps\nrot %s%s\n%s",
+             FW_VERSION, "clock not set", base.wifi().isConnected() ? base.wifi().localIP().toString().c_str() : base.wifi().apSsid().c_str(),
              (unsigned long)(ESP.getFreeHeap() / 1024), (unsigned long)(ESP.getMinFreeHeap() / 1024),
              touchOk ? "ok" : "FAILED", (int)lastTouch.x, (int)lastTouch.y,
-             acc[0], acc[1], acc[2], imuOk ? dominantAxis(acc) : "IMU FAILED", gyr[0], gyr[1], gyr[2], rotAxis, calLine);
+             acc[0], acc[1], acc[2], imuOk ? dominantAxis(acc) : "IMU FAILED", gyr[0], gyr[1], gyr[2], rotAxis, calLine, powerText);
     lv_label_set_text(statusLabel, text);
   }
 }
