@@ -1,4 +1,4 @@
-// Bring-up smoke test: AMOLED + touch + IMU + PMU + LVGL next to esp-base (WiFi, web
+// Bring-up smoke test: AMOLED + touch + IMU + PMU + RTC + LVGL next to esp-base (WiFi, web
 // console, OTA). Display/touch code follows examples/06_LVGL_Arduino_v9.
 #include <Arduino.h>
 #include <Wire.h>
@@ -8,6 +8,7 @@
 #include "Arduino_DriveBus_Library.h"
 #include "SensorQMI8658.hpp"
 #include "ImuCal.h"
+#include "Clock.h"
 #include "pin_config.h"  // also selects the AXP2101 for XPowersLib: keep it above
 #include "XPowersLib.h"
 
@@ -211,6 +212,7 @@ void setup() {
     LOG_W("pmu init failed, continuing without it");
   }
 
+  Clock::begin(base);
 
   lv_init();
   lv_tick_set_cb([]() -> uint32_t { return millis(); });
@@ -249,6 +251,7 @@ void loop() {
   if (!statusLabel) return;
   imuPoll();
   pmuPoll();
+  Clock::loop();
   lv_timer_handler();
 
   static uint32_t last = 0;
@@ -261,11 +264,12 @@ void loop() {
       strcpy(calLine, "\ncal");
       for (int f = 0; f < 6; ++f) strcat(strcat(calLine, " "), cal.faces & (1 << f) ? AXIS_NAMES[f] : "..");
     }
+    char now[24];
     char text[360];
     snprintf(text, sizeof(text),
              "ROADCOM %s\n%s\n%s\nheap %lu KB (min %lu)\ntouch %s %d,%d\n"
              "acc %+.2f %+.2f %+.2f g\nup %s\ngyr %+.0f %+.0f %+.0f dps\nrot %s%s\n%s",
-             FW_VERSION, "clock not set", base.wifi().isConnected() ? base.wifi().localIP().toString().c_str() : base.wifi().apSsid().c_str(),
+             FW_VERSION, Clock::text(now, sizeof(now)) ? now : "clock not set", base.wifi().isConnected() ? base.wifi().localIP().toString().c_str() : base.wifi().apSsid().c_str(),
              (unsigned long)(ESP.getFreeHeap() / 1024), (unsigned long)(ESP.getMinFreeHeap() / 1024),
              touchOk ? "ok" : "FAILED", (int)lastTouch.x, (int)lastTouch.y,
              acc[0], acc[1], acc[2], imuOk ? dominantAxis(acc) : "IMU FAILED", gyr[0], gyr[1], gyr[2], rotAxis, calLine, powerText);
