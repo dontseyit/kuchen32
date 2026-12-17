@@ -8,7 +8,8 @@ Pins and measured hardware data: [docs/hardware.md](docs/hardware.md).
 `pio` is not on PATH; use `~/.platformio/penv/bin/pio`.
 
 - `pio run` builds the firmware (env `kuchen32`).
-- `pio test -e native` runs host tests for hardware-free logic (`src/ImuCal.h`).
+- `pio test -e native` runs host tests for hardware-free logic (`src/ImuCal.h`, `src/Countdown.h`).
+- `pio test -e screens` runs the real screens (`src/Screens.cpp`) on the host and taps through them. With `SCREENS_OUT=<folder>` it also saves a picture of each screen: look at them after every UI change.
 - The user flashes the board and reports logs. Ask for device behaviour verification.
 
 Setup in `platformio.ini`:
@@ -19,10 +20,19 @@ Setup in `platformio.ini`:
 
 ## Stack
 
-- **esp-base 2.1.0** (the user's own library, everything in `namespace espbase`): WiFi with AP fallback, time sync, web portal, project settings (`base.settings()`), Device tab (`base.status()`), app framework (`base.apps()`, not started yet), OTA, NVS `ConfigStore` (ints and strings only), `LOG_x`. Its docs are in `docs/wiki/` of https://github.com/dontseyit/esp-base.
+- **esp-base 2.1.0** (the user's own library, everything in `namespace espbase`): WiFi with AP fallback, time sync, web portal, project settings (`base.settings()`), Device tab (`base.status()`), app framework (`base.apps()`), OTA, NVS `ConfigStore` (ints and strings only), `LOG_x`. Its docs are in `docs/wiki/` of https://github.com/dontseyit/esp-base.
 - Everything runs cooperatively from `loop()` through `base.loop()`. Nothing in the loop may block.
 - Console commands are added with `base.console().addCommand()` and run on the loop task. They work in the web portal and on the serial port.
 - `Serial` is USB-Serial/JTAG. `Serial.setTxTimeoutMs(0)` is required, or the loop stalls with no host attached. Log lines from early boot are lost until the host connects.
+
+## Structure
+
+- `src/main.cpp`: board bring-up (display, touch, RTC, power chip, BOOT button, dimming).
+- `src/Screens.*`: everything that is drawn. LVGL only, no Arduino, so the host test can run it. Changes to the model call `refreshSoon()`; never rebuild a screen from inside an LVGL event.
+- `src/Apps.cpp`: launcher, timer and the status service as esp-base apps. They only navigate, feed the status bar and ring.
+- `src/Countdown.h`: the timer logic. It computes from `millis()`, so timers run whatever the screen shows.
+- `src/Sound.*`: the alarm beep, played by its own task.
+- Design: [docs/superpowers/specs/2026-12-17-launcher-timer-design.md](docs/superpowers/specs/2026-12-17-launcher-timer-design.md).
 
 ## Hardware facts
 
@@ -34,6 +44,8 @@ Setup in `platformio.ini`:
   - In monitor mode it does not answer I²C until a touch wakes it. Read it only after its interrupt.
   - It sends one interrupt pulse after reset that is not a touch. Ignore it.
   - The driver returns -1 for a failed read.
+  - A touch ends when the chip reports 0 fingers, or after 100 ms without an interrupt (`TOUCH_HOLD_MS`).
+- **Sound (ES8311 codec, I²C 0x18, `src/Sound.*`):** I²S on MCLK 19, BCLK 20, LRCK 22, data 23; amplifier enable on GPIO 6, high = on. The register table only fits 16 kHz with MCLK = 256 x rate. I²C writes to the codec happen on the loop task only. `beep [volume]` in the console tests it; the portal has the alarm volume. The microphone codec (ES7210) is not used.
 - **I²C:** touch, IMU, RTC and PMU share one bus (SDA 8, SCL 7, 400 kHz). The PMU interrupt is not wired to the MCU.
 - **IMU (QMI8658, address 0x6B, `src/Imu.*`, `src/ImuCal.h`):**
   - Compiled but not started: `main.cpp` does not call `Imu::begin()`. Add `Imu::begin(base)` after `Wire.begin()` and `Imu::loop()` in `loop()`; the task then samples 224 times a second.
@@ -52,5 +64,7 @@ Setup in `platformio.ini`:
 
 ## Status
 
-- **Firmware now:** a status screen (clock and its source, WiFi, battery, firmware version, free heap). No application yet.
-- **Verified on the device** (with the earlier firmware): display, touch, IMU sampling and calibration, PMU (battery, charging, USB detect), RTC set from the browser, WiFi AP, web console. **Not verified:** anything on esp-base 2.1.0 (firmware 0.2.0), NTP sync, RTC keeping time while powered off. **Not brought up:** audio.
+- **Firmware now (0.3.0):** launcher with one app, the kitchen timer (two timers, alarm with sound and flashing screen). The launcher shows one tile; it needs a grid when the second app arrives.
+- **Verified on the device:** display, touch, IMU sampling and calibration, PMU, WiFi, portal and clock on esp-base 2.1.0, launcher, timer, alarm and speaker.
+- **Not verified on the device:** the timer layout with the corners as buttons (2026-12-17), legibility of the "Retrotronic DX" colours when dimmed, BOOT button.
+- **Not brought up:** microphones.

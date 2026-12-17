@@ -1,0 +1,240 @@
+// Runs src/Screens.cpp on the host with a fake clock and a fake finger, and taps
+// the buttons where they are on the panel: pio test -e screens
+// With SCREENS_OUT=<folder> set, each screen is saved there as a BMP.
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <unity.h>
+
+#include <initializer_list>
+
+#include "Screens.h"
+
+void setUp() {}
+void tearDown() {}
+
+static constexpr int W = 410, H = 502;
+static uint16_t frame[H][W];
+static uint16_t strip[W * 20];
+static uint32_t nowMs = 5000;
+static bool down = false;
+static lv_point_t finger;
+static Screens::Status status;
+
+static void run(uint32_t ms) {
+  for (const uint32_t end = nowMs + ms; nowMs < end; nowMs += 10) {
+    if (nowMs % 100 == 0) Screens::update(status);
+    lv_timer_handler();
+  }
+}
+
+static void press(int x, int y) {
+  finger = {x, y};
+  down = true;
+  run(60);
+}
+static void tap(int x, int y) {
+  press(x, y);
+  down = false;
+  run(60);
+}
+
+static void save(const char *name) {
+  run(50);
+  const char *dir = getenv("SCREENS_OUT");
+  if (dir == nullptr) return;
+  char path[512];
+  snprintf(path, sizeof(path), "%s/%s.bmp", dir, name);
+  FILE *f = fopen(path, "wb");
+  TEST_ASSERT_NOT_NULL(f);
+  const uint32_t row = (W * 3 + 3) / 4 * 4;
+  uint8_t head[54] = {'B', 'M'};
+  const auto put = [&](int at, uint32_t v) { memcpy(head + at, &v, 4); };
+  put(2, 54 + row * H);
+  put(10, 54);
+  put(14, 40);
+  put(18, W);
+  put(22, H);
+  head[26] = 1;
+  head[28] = 24;
+  fwrite(head, 1, 54, f);
+  for (int y = H - 1; y >= 0; --y) {
+    uint8_t line[W * 3 + 3] = {};
+    for (int x = 0; x < W; ++x) {
+      const uint16_t c = frame[y][x];
+      line[x * 3] = (uint8_t)((c & 31) * 255 / 31);
+      line[x * 3 + 1] = (uint8_t)((c >> 5 & 63) * 255 / 63);
+      line[x * 3 + 2] = (uint8_t)((c >> 11) * 255 / 31);
+    }
+    fwrite(line, 1, row, f);
+  }
+  fclose(f);
+}
+
+static uint32_t left(int i) { return Screens::timers[i].seconds(nowMs); }
+
+// The + buttons are the quarters of the middle of the screen; these are their centres.
+static constexpr int L = 102, R = 307;
+static void add10() { tap(L, 143); }
+static void add5() { tap(R, 143); }
+static void add1() { tap(L, 305); }
+static void add30s() { tap(R, 305); }
+static void reset() { tap(64, 441); }
+static void go() { tap(256, 441); }
+static void home() { tap(60, 30); }  // the clock; the battery does the same
+// The button at the top switches to the other timer.
+static int shownTimer = 0;
+static void show(int i) {
+  if (i != shownTimer) tap(205, 30);
+  shownTimer = i;
+}
+
+static void test_set_start_pause_reset() {
+  save("1-launcher");
+  strcpy(status.notice, "WiFi setup: join\nKuchen32-1A2B");
+  run(200);
+  save("2-launcher-wifi-setup");
+  status.notice[0] = '\0';
+
+  tap(205, 280);
+  save("3-timer-empty");
+  go();  // nothing set
+  TEST_ASSERT_FALSE(Screens::timers[0].running);
+  add10(); add5(); add1(); add30s();
+  TEST_ASSERT_EQUAL_UINT32(990, left(0));
+  TEST_ASSERT_EQUAL_UINT32(0, left(1));
+  save("4-timer-set");
+  go();
+  TEST_ASSERT_TRUE(Screens::timers[0].running);
+  add10();  // the buttons are gone while it runs
+  TEST_ASSERT_UINT32_WITHIN(1, 990, left(0));
+  go();
+  TEST_ASSERT_FALSE(Screens::timers[0].running);
+  add1();
+  TEST_ASSERT_UINT32_WITHIN(1, 1050, left(0));
+  reset();
+  TEST_ASSERT_EQUAL_UINT32(0, left(0));
+  // Every part of a quarter counts, its outer corner and the digits included.
+  tap(12, 75);
+  press(190, 215);
+  save("5-timer-pressed");
+  down = false;
+  run(60);
+  TEST_ASSERT_EQUAL_UINT32(1200, left(0));
+  reset();
+}
+
+static void test_two_timers_run_while_the_launcher_is_open() {
+  add1(); go();
+  show(1);
+  add1(); add1(); go();
+  run(20000);
+  show(0);
+  save("5-timer-running");
+  home();
+  run(5000);
+  TEST_ASSERT_TRUE(Screens::timers[0].running && Screens::timers[1].running);
+  TEST_ASSERT_UINT32_WITHIN(1, 34, left(0));
+  TEST_ASSERT_UINT32_WITHIN(1, 95, left(1));
+  save("6-launcher-running");
+}
+
+static void test_alarm_flashes_until_touched() {
+  run(35000);
+  TEST_ASSERT_EQUAL_INT(0, Screens::ringing());
+  bool yellow = false, black = false;
+  for (int i = 0; i < 20; ++i) {
+    run(100);
+    const bool lit = frame[490][200] != 0;
+    if (lit && !yellow) save("7-alarm-lit");
+    if (!lit && !black) save("8-alarm-dark");
+    yellow |= lit;
+    black |= !lit;
+  }
+  TEST_ASSERT_TRUE(yellow && black);
+
+  press(205, 280);  // on the launcher's tile: must not open the timer
+  TEST_ASSERT_EQUAL_INT(-1, Screens::ringing());
+  run(1000);
+  down = false;
+  run(200);
+  TEST_ASSERT_EQUAL_UINT32(0, left(0));
+  TEST_ASSERT_TRUE(Screens::timers[1].running);
+  save("9-launcher-after-alarm");
+}
+
+static void test_both_over_need_a_touch_each() {
+  Screens::timers[0].add(1000);
+  Screens::timers[0].start(nowMs);
+  run(120000);
+  TEST_ASSERT_EQUAL_INT(0, Screens::ringing());
+  tap(205, 280);
+  TEST_ASSERT_EQUAL_INT(1, Screens::ringing());
+  run(300);
+  tap(205, 280);
+  TEST_ASSERT_EQUAL_INT(-1, Screens::ringing());
+}
+
+static void test_all_numerals() {
+  tap(205, 280);
+  for (const uint32_t s : {12 * 60 + 34, 56 * 60 + 48, 9 * 60 + 47}) {
+    Screens::timers[0].reset();
+    Screens::timers[0].add(s * 1000);
+    run(200);
+    char name[24];
+    snprintf(name, sizeof(name), "10-numerals-%u", (unsigned)s);
+    save(name);
+  }
+}
+
+// The launcher and the timer screen are rebuilt on every visit of an always-on device.
+static void test_no_memory_is_lost() {
+  Screens::timers[0].reset();
+  lv_mem_monitor_t before, after;
+  for (int i = 0; i < 60; ++i) {
+    if (i == 10) lv_mem_monitor(&before);
+    Screens::showLauncher();
+    run(100);
+    Screens::showTimer();
+    run(100);
+  }
+  lv_mem_monitor(&after);
+  printf("LVGL pool: %u of %u bytes used, %u at most\n", (unsigned)(after.total_size - after.free_size), (unsigned)after.total_size,
+         (unsigned)after.max_used);
+  TEST_ASSERT_UINT32_WITHIN(512, before.free_size, after.free_size);
+}
+
+int main(int, char **) {
+  lv_init();
+  lv_tick_set_cb([]() -> uint32_t { return nowMs; });
+  lv_display_t *disp = lv_display_create(W, H);
+  lv_display_set_flush_cb(disp, [](lv_display_t *d, const lv_area_t *a, uint8_t *px) {
+    const int w = lv_area_get_width(a);
+    for (int y = a->y1; y <= a->y2; ++y) memcpy(&frame[y][a->x1], (uint16_t *)px + (y - a->y1) * w, w * 2);
+    lv_display_flush_ready(d);
+  });
+  lv_display_set_buffers(disp, strip, nullptr, sizeof(strip), LV_DISPLAY_RENDER_MODE_PARTIAL);
+  lv_indev_t *indev = lv_indev_create();
+  lv_indev_set_type(indev, LV_INDEV_TYPE_POINTER);
+  lv_indev_set_read_cb(indev, [](lv_indev_t *, lv_indev_data_t *data) {
+    data->point = finger;
+    data->state = down ? LV_INDEV_STATE_PRESSED : LV_INDEV_STATE_RELEASED;
+  });
+
+  strcpy(status.clock, "14:32");
+  status.battery = 82;
+  Screens::onOpenTimer = []() { lv_async_call([](void *) { Screens::showTimer(); }, nullptr); };
+  Screens::onHome = []() { lv_async_call([](void *) { Screens::showLauncher(); }, nullptr); };
+  Screens::begin();
+  Screens::showLauncher();
+  run(200);
+
+  UNITY_BEGIN();
+  RUN_TEST(test_set_start_pause_reset);
+  RUN_TEST(test_two_timers_run_while_the_launcher_is_open);
+  RUN_TEST(test_alarm_flashes_until_touched);
+  RUN_TEST(test_both_over_need_a_touch_each);
+  RUN_TEST(test_all_numerals);
+  RUN_TEST(test_no_memory_is_lost);
+  return UNITY_END();
+}

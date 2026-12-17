@@ -1,6 +1,6 @@
 // kuchen32 firmware: board bring-up (display, touch, power chip) next to esp-base
 // (WiFi, time, web portal, OTA). Imu is available but not started (see Imu.h).
-// The screen is a status page to build the real UI over.
+// The apps are in Apps.cpp, what they show in Screens.cpp.
 // Display and touch code follows examples/06_LVGL_Arduino_v9.
 #include <Arduino.h>
 #include <Wire.h>
@@ -10,6 +10,9 @@
 #include "Arduino_DriveBus_Library.h"
 #include "pin_config.h"  // also selects the AXP2101 for XPowersLib: keep it above
 #include "XPowersLib.h"
+#include "Board.h"
+#include "Screens.h"
+#include "Sound.h"
 #include "SensorPCF85063.hpp"
 
 using namespace espbase;
@@ -26,10 +29,17 @@ static constexpr uint32_t TOUCH_INIT_RETRY_MS = 200;
 // reset (datasheet 3.4, no maximum given). Interrupts this soon after init are
 // that pulse, not a touch.
 static constexpr uint32_t TOUCH_STARTUP_INT_MS = 200;
-static constexpr uint32_t STATUS_MS = 500;  // status text refresh
+// The FT3168 pulses INT for every report while it is touched. This long without
+// one ends a touch whose release report was missed.
+static constexpr uint32_t TOUCH_HOLD_MS = 100;
+static constexpr uint8_t BOOT_BUTTON = 9;
+static constexpr uint32_t DEBOUNCE_MS = 30;
+static constexpr uint8_t BRIGHT = 0xD0;  // the display driver's own default
+static constexpr uint8_t DIM = 0x40;
+static constexpr uint32_t DIM_AFTER_MS = 60000;
 
 static Arduino_DataBus *bus = new Arduino_ESP32QSPI(LCD_CS, LCD_SCLK, LCD_SDIO0, LCD_SDIO1, LCD_SDIO2, LCD_SDIO3);
-static Arduino_GFX *gfx = new Arduino_CO5300(bus, LCD_RESET, 0, LCD_WIDTH, LCD_HEIGHT, 22, 0, 0, 0);
+static Arduino_CO5300 *gfx = new Arduino_CO5300(bus, LCD_RESET, 0, LCD_WIDTH, LCD_HEIGHT, 22, 0, 0, 0);
 static std::shared_ptr<Arduino_IIC_DriveBus> i2cBus = std::make_shared<Arduino_HWIIC>(IIC_SDA, IIC_SCL, &Wire);
 static void touchIsr();
 // TP_RESET is passed so begin() hardware-resets the FT3168, as the official BSP
@@ -42,7 +52,7 @@ static EspBaseConfig cfg;
 static EspBase base;
 static bool touchOk = false;
 static uint32_t touchInitAt;
-static lv_obj_t *statusLabel;  // null when there is no display
+static bool uiOk = false;
 
 static SensorPCF85063 rtc;  // keeps UTC
 static bool rtcOk = false;
@@ -64,7 +74,9 @@ static void rtcWrite(time_t now) {
 
 static XPowersPMU pmu;
 static bool pmuOk = false;
-static char powerText[48] = "pmu FAILED";
+static int battery = -1;
+
+int Board::batteryPercent() { return battery; }
 
 static void pmuPoll() {
   static uint32_t last = 0;
@@ -72,14 +84,15 @@ static void pmuPoll() {
   last = millis();
   static const char *const CHARGER[] = {"trickle", "pre", "CC", "CV", "done", "off"};
   const char *usb = pmu.isVbusIn() ? "usb in" : "no usb";
-  const int percent = pmu.getBatteryPercent();  // -1 = no battery connected
-  if (percent < 0) {
-    snprintf(powerText, sizeof(powerText), "bat none, %s", usb);
+  battery = pmu.getBatteryPercent();  // -1 = no battery connected
+  char text[48];
+  if (battery < 0) {
+    snprintf(text, sizeof(text), "no battery, %s", usb);
   } else {
     const uint8_t state = pmu.getChargerStatus();
-    snprintf(powerText, sizeof(powerText), "bat %d%% %u mV\nchg %s, %s", percent, pmu.getBattVoltage(),
-             state < 6 ? CHARGER[state] : "?", usb);
+    snprintf(text, sizeof(text), "%d%%, %u mV, charger %s, %s", battery, pmu.getBattVoltage(), state < 6 ? CHARGER[state] : "?", usb);
   }
+  base.status().set("power", text);
 }
 
 static void flushCb(lv_display_t *disp, const lv_area_t *area, uint8_t *px) {
@@ -98,16 +111,53 @@ static void rounderCb(lv_event_t *e) {
 }
 
 static void touchReadCb(lv_indev_t *, lv_indev_data_t *data) {
-  data->state = LV_INDEV_STATE_RELEASED;
-  if (!touch->IIC_Interrupt_Flag) return;
-  touch->IIC_Interrupt_Flag = false;
-  if (millis() - touchInitAt < TOUCH_STARTUP_INT_MS) return;
-  const int32_t x = touch->IIC_Read_Device_Value(touch->Arduino_IIC_Touch::Value_Information::TOUCH_COORDINATE_X);
-  const int32_t y = touch->IIC_Read_Device_Value(touch->Arduino_IIC_Touch::Value_Information::TOUCH_COORDINATE_Y);
-  if (x < 0 || y < 0) return;  // read failed (driver returns -1): not a press
-  data->point.x = x;
-  data->point.y = y;
-  data->state = LV_INDEV_STATE_PRESSED;
+  static bool down = false;
+  static uint32_t lastReport = 0;
+  static lv_point_t point;
+  if (touch->IIC_Interrupt_Flag) {
+    touch->IIC_Interrupt_Flag = false;
+    if (millis() - touchInitAt >= TOUCH_STARTUP_INT_MS) {
+      const int32_t fingers = touch->IIC_Read_Device_Value(touch->Arduino_IIC_Touch::Value_Information::TOUCH_FINGER_NUMBER);
+      const int32_t x = touch->IIC_Read_Device_Value(touch->Arduino_IIC_Touch::Value_Information::TOUCH_COORDINATE_X);
+      const int32_t y = touch->IIC_Read_Device_Value(touch->Arduino_IIC_Touch::Value_Information::TOUCH_COORDINATE_Y);
+      if (fingers == 0) {
+        down = false;
+      } else if (x >= 0 && y >= 0) {  // the driver returns -1 for a failed read
+        point = {x, y};
+        down = true;
+        lastReport = millis();
+      }
+    }
+  } else if (down && millis() - lastReport > TOUCH_HOLD_MS) {
+    down = false;
+  }
+  data->point = point;
+  data->state = down ? LV_INDEV_STATE_PRESSED : LV_INDEV_STATE_RELEASED;
+}
+
+// The BOOT button does what the top bar does: back to the launcher. During an
+// alarm it stops the sound, for hands too wet for the screen.
+static void buttonPoll() {
+  static bool pressed = false;
+  static uint32_t changedAt = 0;
+  const bool now = digitalRead(BOOT_BUTTON) == LOW;
+  if (now == pressed || millis() - changedAt < DEBOUNCE_MS) return;
+  pressed = now;
+  changedAt = millis();
+  if (!pressed) return;
+  lv_display_trigger_activity(nullptr);
+  if (Screens::ringing() >= 0) Screens::dismiss();
+  else base.apps().key(InputCode::Back);
+}
+
+// Always on, but dimmed while nobody touches it.
+static void backlight() {
+  static uint8_t shown = BRIGHT;
+  const bool idle = Screens::ringing() < 0 && lv_display_get_inactive_time(nullptr) > DIM_AFTER_MS;
+  const uint8_t want = idle ? DIM : BRIGHT;
+  if (want == shown) return;
+  shown = want;
+  gfx->setBrightness(want);
 }
 
 static void uiBuild() {
@@ -129,39 +179,8 @@ static void uiBuild() {
     lv_indev_set_read_cb(indev, touchReadCb);
   }
 
-  // Black background: on an AMOLED, black pixels are off.
-  lv_obj_t *screen = lv_screen_active();
-  lv_obj_remove_flag(screen, LV_OBJ_FLAG_SCROLLABLE);
-  lv_obj_set_style_bg_color(screen, lv_color_black(), LV_PART_MAIN);
-  lv_obj_set_style_text_color(screen, lv_color_white(), LV_PART_MAIN);
-
-  statusLabel = lv_label_create(screen);
-  lv_obj_set_style_text_font(statusLabel, &lv_font_montserrat_20, LV_PART_MAIN);
-  lv_obj_align(statusLabel, LV_ALIGN_TOP_MID, 0, 20);
-}
-
-static void uiUpdate() {
-  static uint32_t last = 0;
-  if (millis() - last < STATUS_MS) return;
-  last = millis();
-
-  WifiManager &wifi = base.wifi();
-  char net[96];
-  if (wifi.isConnected()) {
-    snprintf(net, sizeof(net), "%s\nhttp://%s", wifi.staSsid().c_str(), wifi.localIP().toString().c_str());
-  } else if (wifi.apActive()) {
-    snprintf(net, sizeof(net), "join %s\nhttp://%s", wifi.apSsid().c_str(), wifi.apIP().toString().c_str());
-  } else {
-    snprintf(net, sizeof(net), "wifi %s\n%s", wifi.stateName(), wifi.staSsid().c_str());
-  }
-
-  TimeSync &clock = base.timeSync();
-  char now[24];
-  char text[256];
-  snprintf(text, sizeof(text), "%s\ntime source: %s\n\n%s\n\n%s\n\nfw %s, heap %lu KB",
-           clock.format(now, sizeof(now)) ? now : "clock not set", TimeSync::sourceName(clock.source()), net, powerText,
-           FW_VERSION, (unsigned long)(ESP.getFreeHeap() / 1024));
-  lv_label_set_text(statusLabel, text);
+  Screens::begin();
+  uiOk = true;
 }
 
 void setup() {
@@ -181,6 +200,10 @@ void setup() {
   base.onTimeSynced(rtcWrite);
   if (rtcOk) LOG_I("rtc ready, %s", base.timeSync().source() == TimeSource::Rtc ? "time restored" : "time not set");
   else LOG_W("rtc init failed, continuing without it");
+
+  base.status().add("power", "Power");
+  Sound::begin(base);
+  pinMode(BOOT_BUTTON, INPUT_PULLUP);
 
   const bool displayOk = gfx->begin();
   if (displayOk) gfx->fillScreen(RGB565_BLACK);
@@ -211,14 +234,16 @@ void setup() {
   }
 
   if (displayOk) uiBuild();
+  if (uiOk) base.apps().start(nullptr, nullptr, "home");  // LVGL draws, so no Frame
 }
 
 void loop() {
   base.loop();
   base.console().poll(Serial);
   pmuPoll();
-  if (statusLabel != nullptr) {
-    uiUpdate();
+  if (uiOk) {
+    buttonPoll();
+    backlight();
     lv_timer_handler();
   }
 }
