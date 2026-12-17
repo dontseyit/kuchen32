@@ -85,6 +85,20 @@ First unit, calibrated on 2026-10-07:
 Scale is reported only, not applied. The gyro offset is a one-time value and
 drifts with temperature.
 
+### IMU sample rate
+
+`src/Imu.*` sets 224.2 Hz. The first unit actually delivers 218.1 Hz (2.7%
+slow, the same in two recordings), because the rate comes from the sensor's
+own oscillator. Never turn sample counts into time with the nominal rate: take
+time from the MCU timestamp stored with each sample (`Imu::Sample::ms`), or fit
+the real rate.
+
+### Buttons
+
+| Button | ESP32-C6 GPIO | Notes |
+| --- | ---: | --- |
+| BOOT | 9 | Closes to GND: `INPUT_PULLUP`, pressed = LOW |
+
 ### Audio
 
 | Function | ESP32-C6 GPIO | Direction at ESP32-C6 |

@@ -17,5 +17,7 @@ void begin(EspBase &base);
 void loop();
 // Local time as "YYYY-MM-DD HH:MM:SS". Returns false while the clock has never been set.
 bool text(char *buf, size_t len);
+// Seconds since 1970 (UTC), or 0 while the clock has never been set.
+time_t utc();
 
 }  // namespace Clock

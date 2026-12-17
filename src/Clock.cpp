@@ -108,9 +108,14 @@ void Clock::loop() {
   }
 }
 
-bool Clock::text(char *buf, size_t len) {
+time_t Clock::utc() {
   const time_t now = time(nullptr);
-  if (now < VALID_AFTER) return false;
+  return now < VALID_AFTER ? 0 : now;
+}
+
+bool Clock::text(char *buf, size_t len) {
+  const time_t now = utc();
+  if (now == 0) return false;
   struct tm local;
   localtime_r(&now, &local);
   strftime(buf, len, "%Y-%m-%d %H:%M:%S", &local);
