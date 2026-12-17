@@ -1,6 +1,6 @@
 // kuchen32 firmware: board bring-up (display, touch, power chip) next to esp-base
-// (WiFi, web console, OTA). Time lives in Clock. Imu is available but not started
-// (see Imu.h). The screen is a status page to build the real UI over.
+// (WiFi, time, web portal, OTA). Imu is available but not started (see Imu.h).
+// The screen is a status page to build the real UI over.
 // Display and touch code follows examples/06_LVGL_Arduino_v9.
 #include <Arduino.h>
 #include <Wire.h>
@@ -8,9 +8,11 @@
 #include <EspBase.h>
 #include "Arduino_GFX_Library.h"
 #include "Arduino_DriveBus_Library.h"
-#include "Clock.h"
 #include "pin_config.h"  // also selects the AXP2101 for XPowersLib: keep it above
 #include "XPowersLib.h"
+#include "SensorPCF85063.hpp"
+
+using namespace espbase;
 
 static constexpr uint32_t LVGL_BUFFER_LINES = 20;  // 410 * 20 * 2 = 16 KB of the C6's RAM
 // Fast mode: touch, IMU, PMU and RTC share the bus. All four chips and the
@@ -41,6 +43,24 @@ static EspBase base;
 static bool touchOk = false;
 static uint32_t touchInitAt;
 static lv_obj_t *statusLabel;  // null when there is no display
+
+static SensorPCF85063 rtc;  // keeps UTC
+static bool rtcOk = false;
+
+// Call before base.begin(): TZ is still unset, so the driver's mktime() reads
+// the chip as UTC, and esp-base takes a valid time over as source "rtc". The
+// integrity flag is cleared by a write and set when the chip loses power.
+static void rtcRestore() {
+  rtcOk = rtc.begin(Wire, IIC_SDA, IIC_SCL);
+  if (rtcOk && rtc.isClockIntegrityGuaranteed()) rtc.hwClockRead();
+}
+
+static void rtcWrite(time_t now) {
+  if (!rtcOk) return;
+  struct tm utc;
+  gmtime_r(&now, &utc);
+  rtc.setDateTime(utc);
+}
 
 static XPowersPMU pmu;
 static bool pmuOk = false;
@@ -125,11 +145,22 @@ static void uiUpdate() {
   if (millis() - last < STATUS_MS) return;
   last = millis();
 
+  WifiManager &wifi = base.wifi();
+  char net[96];
+  if (wifi.isConnected()) {
+    snprintf(net, sizeof(net), "%s\nhttp://%s", wifi.staSsid().c_str(), wifi.localIP().toString().c_str());
+  } else if (wifi.apActive()) {
+    snprintf(net, sizeof(net), "join %s\nhttp://%s", wifi.apSsid().c_str(), wifi.apIP().toString().c_str());
+  } else {
+    snprintf(net, sizeof(net), "wifi %s\n%s", wifi.stateName(), wifi.staSsid().c_str());
+  }
+
+  TimeSync &clock = base.timeSync();
   char now[24];
-  char text[200];
-  snprintf(text, sizeof(text), "%s\n%s\n%s\nfw %s, heap %lu KB", Clock::text(now, sizeof(now)) ? now : "clock not set",
-           !base.wifi().enabled() ? "wifi off" : base.wifi().isConnected() ? base.wifi().localIP().toString().c_str() : base.wifi().apSsid().c_str(),
-           powerText, FW_VERSION, (unsigned long)(ESP.getFreeHeap() / 1024));
+  char text[256];
+  snprintf(text, sizeof(text), "%s\ntime source: %s\n\n%s\n\n%s\n\nfw %s, heap %lu KB",
+           clock.format(now, sizeof(now)) ? now : "clock not set", TimeSync::sourceName(clock.source()), net, powerText,
+           FW_VERSION, (unsigned long)(ESP.getFreeHeap() / 1024));
   lv_label_set_text(statusLabel, text);
 }
 
@@ -140,14 +171,21 @@ void setup() {
   cfg.hostname = "kuchen32";
   cfg.apSsidPrefix = "Kuchen32";
   cfg.apPassword = "santafixie";
+  cfg.apLandingTab = "wifi";
+  cfg.timezone = "CET-1CEST,M3.5.0,M10.5.0/3";  // Central European Time
   cfg.logOutput = &Serial;
+
+  Wire.begin(IIC_SDA, IIC_SCL, I2C_HZ);
+  rtcRestore();
   base.begin(cfg);
+  base.onTimeSynced(rtcWrite);
+  if (rtcOk) LOG_I("rtc ready, %s", base.timeSync().source() == TimeSource::Rtc ? "time restored" : "time not set");
+  else LOG_W("rtc init failed, continuing without it");
 
   const bool displayOk = gfx->begin();
   if (displayOk) gfx->fillScreen(RGB565_BLACK);
   else LOG_E("display init failed, continuing without it");
 
-  Wire.begin(IIC_SDA, IIC_SCL, I2C_HZ);
   for (uint8_t attempt = 1; attempt <= TOUCH_INIT_TRIES && !touchOk; ++attempt) {
     touchOk = touch->begin(I2C_HZ);
     touchInitAt = millis();
@@ -172,15 +210,13 @@ void setup() {
     LOG_W("pmu init failed, continuing without it");
   }
 
-  Clock::begin(base);
-
   if (displayOk) uiBuild();
 }
 
 void loop() {
   base.loop();
+  base.console().poll(Serial);
   pmuPoll();
-  Clock::loop();
   if (statusLabel != nullptr) {
     uiUpdate();
     lv_timer_handler();

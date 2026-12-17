@@ -30,7 +30,7 @@ struct Sample {
 };
 
 // Call once, after base.begin() and Wire.begin(). Adds the "imu" console command.
-bool begin(EspBase &base);
+bool begin(espbase::EspBase &base);
 // Call from loop(); never blocks.
 void loop();
 bool ok();

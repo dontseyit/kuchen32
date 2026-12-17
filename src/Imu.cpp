@@ -10,6 +10,8 @@
 float Imu::acc[3];
 float Imu::gyr[3];
 
+using namespace espbase;
+
 namespace {
 
 constexpr uint8_t ADDRESS = 0x6B;        // as in examples/04_LVGL_QMI8658_ui

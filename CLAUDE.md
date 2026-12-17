@@ -19,9 +19,9 @@ Setup in `platformio.ini`:
 
 ## Stack
 
-- **esp-base 1.2.0** (the user's own library): WiFi with AP fallback, web console, OTA, NVS `ConfigStore` (ints and strings only), `LOG_x`.
+- **esp-base 2.1.0** (the user's own library, everything in `namespace espbase`): WiFi with AP fallback, time sync, web portal, project settings (`base.settings()`), Device tab (`base.status()`), app framework (`base.apps()`, not started yet), OTA, NVS `ConfigStore` (ints and strings only), `LOG_x`. Its docs are in `docs/wiki/` of https://github.com/dontseyit/esp-base.
 - Everything runs cooperatively from `loop()` through `base.loop()`. Nothing in the loop may block.
-- Console commands are added with `base.console().addCommand()` and run on the loop task.
+- Console commands are added with `base.console().addCommand()` and run on the loop task. They work in the web portal and on the serial port.
 - `Serial` is USB-Serial/JTAG. `Serial.setTxTimeoutMs(0)` is required, or the loop stalls with no host attached. Log lines from early boot are lost until the host connects.
 
 ## Hardware facts
@@ -44,12 +44,13 @@ Setup in `platformio.ini`:
   - A high-priority task reads each sample on the data-ready edge (INT2, GPIO 17) and queues it for `loop()`. It uses the I²C HAL (`i2cWriteReadNonStop`), never `Wire`, whose buffers belong to the loop task. After `Imu::begin()` nothing else may talk to the sensor.
   - Do not use the sensor's FIFO: samples arriving while it is read are discarded (datasheet 8.7).
 - **PMU (AXP2101):** the firmware only reads it and leaves charger and rail settings at the board defaults (charger 4200 mV, 200 mA). Include `pin_config.h` before `XPowersLib.h`; it selects the chip.
-- **Clock (PCF85063 RTC, `src/Clock.*`):**
-  - esp-base has no time handling, so the project does it: RTC restore at boot, NTP when connected as a station, browser time via `http://<device>/time` (for AP mode, where NTP is unreachable), and the `clock set` console command.
-  - The RTC holds UTC. It must be read before `TZ` is set, because the driver converts with `mktime()`.
-  - HTTP handlers run on the async_tcp task: queue the value and apply it in `loop()`.
+- **Clock (PCF85063 RTC, in `main.cpp`):**
+  - esp-base owns the time: NTP when connected as a station, else the clock of a browser that opens the portal (for AP mode), else `time set` in the console. `time` shows the time and its source. The zone is `cfg.timezone`; the stored key `tz` overrides it.
+  - The project only reads the RTC at boot and writes it on every sync (`base.onTimeSynced()`).
+  - The RTC holds UTC. Read it before `base.begin()`, which sets `TZ`: the driver converts with `mktime()`.
+- **HTTP handlers** run on the async_tcp task: queue the value and apply it in `loop()`.
 
 ## Status
 
-- **Firmware now:** a status screen (clock, WiFi, battery, firmware version, free heap). No application yet.
-- **Verified on the device** (with the earlier firmware): display, touch, IMU sampling and calibration, PMU (battery, charging, USB detect), RTC set from the browser, WiFi AP, web console. **Not verified:** NTP sync, RTC keeping time while powered off. **Not brought up:** audio.
+- **Firmware now:** a status screen (clock and its source, WiFi, battery, firmware version, free heap). No application yet.
+- **Verified on the device** (with the earlier firmware): display, touch, IMU sampling and calibration, PMU (battery, charging, USB detect), RTC set from the browser, WiFi AP, web console. **Not verified:** anything on esp-base 2.1.0 (firmware 0.2.0), NTP sync, RTC keeping time while powered off. **Not brought up:** audio.
