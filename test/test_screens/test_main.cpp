@@ -96,7 +96,7 @@ static void test_set_start_pause_reset() {
   save("2-launcher-wifi-setup");
   status.notice[0] = '\0';
 
-  tap(205, 280);
+  tap(205, 170);
   save("3-timer-empty");
   go();  // nothing set
   TEST_ASSERT_FALSE(Screens::timers[0].running);
@@ -153,7 +153,7 @@ static void test_alarm_flashes_until_touched() {
   }
   TEST_ASSERT_TRUE(yellow && black);
 
-  press(205, 280);  // on the launcher's tile: must not open the timer
+  press(205, 170);  // on the launcher's tile: must not open the timer
   TEST_ASSERT_EQUAL_INT(-1, Screens::ringing());
   run(1000);
   down = false;
@@ -175,8 +175,86 @@ static void test_both_over_need_a_touch_each() {
   TEST_ASSERT_EQUAL_INT(-1, Screens::ringing());
 }
 
+// Whether a label with this text is on the panel right now, not scrolled or covered away.
+static bool visible(const char *text, lv_obj_t *o = lv_screen_active()) {
+  if (lv_obj_check_type(o, &lv_label_class) && strcmp(lv_label_get_text(o), text) == 0 && lv_obj_is_visible(o)) return true;
+  for (uint32_t i = 0; i < lv_obj_get_child_count(o); ++i) {
+    if (visible(text, lv_obj_get_child(o, i))) return true;
+  }
+  return false;
+}
+static void row(int i) { tap(150, 118 + 84 * i + 42); }
+static void drag(int from, int to) {
+  finger = {205, from};
+  down = true;
+  run(60);
+  for (int i = 1; i <= 10; ++i) {
+    finger.y = from + (to - from) * i / 10;
+    run(30);
+  }
+  run(200);  // held still: no throw
+  down = false;
+  run(600);
+}
+
+static void test_units_lead_to_the_values() {
+  home();
+  save("10-launcher-two-apps");
+  tap(205, 387);
+  TEST_ASSERT_TRUE(visible("Units"));
+  save("11-units");
+  row(0);
+  TEST_ASSERT_TRUE(visible("250 ml"));
+  save("12-units-volumes");
+  tap(100, 87);  // the title leads one level up
+  TEST_ASSERT_TRUE(visible("Flour & starch"));
+  row(1);
+  row(0);
+  drag(450, 130);
+  drag(450, 130);
+  TEST_ASSERT_TRUE(visible("Spooned in, not scooped. Level cups and spoons. 1 cup = 250 ml, 1 tbsp = 15 ml, 1 tsp = 5 ml."));
+  save("17-units-note");
+  tap(100, 87);
+  tap(100, 87);
+  row(2);
+  save("13-units-foods");
+  row(3);
+  TEST_ASSERT_TRUE(visible("Honey") && visible("360 g") && visible("3/4 cup"));
+  save("14-units-values");
+
+  TEST_ASSERT_FALSE(visible("1 tsp"));
+  drag(450, 130);
+  TEST_ASSERT_TRUE(visible("1 tsp") && visible("7 g"));
+  save("15-units-scrolled");
+
+  TEST_ASSERT_TRUE(Screens::unitsBack());
+  run(200);
+  TEST_ASSERT_TRUE(visible("White sugar"));
+  TEST_ASSERT_TRUE(Screens::unitsBack());
+  run(200);
+  TEST_ASSERT_FALSE(Screens::unitsBack());  // the app framework takes over
+}
+
+static void test_units_scrolling() {
+  drag(450, 150);  // starts on a row, which must not open
+  TEST_ASSERT_TRUE(visible("Units") && visible("Nuts & fruit"));
+  TEST_ASSERT_FALSE(visible("Cups & spoons"));
+  save("16-units-end-of-list");
+  tap(150, 400);
+  TEST_ASSERT_TRUE(visible("Almonds"));
+  tap(100, 87);
+  TEST_ASSERT_TRUE(visible("Nuts & fruit"));  // the list is where it was left
+  TEST_ASSERT_FALSE(visible("Cups & spoons"));
+  home();
+  TEST_ASSERT_TRUE(visible("Timer"));
+  tap(205, 387);
+  TEST_ASSERT_TRUE(visible("Cups & spoons"));  // a new visit starts at the top
+  tap(100, 87);  // the title of the top list leads to the launcher
+  TEST_ASSERT_TRUE(visible("Timer"));
+}
+
 static void test_all_numerals() {
-  tap(205, 280);
+  tap(205, 170);
   for (const uint32_t s : {12 * 60 + 34, 56 * 60 + 48, 9 * 60 + 47}) {
     Screens::timers[0].reset();
     Screens::timers[0].add(s * 1000);
@@ -196,6 +274,8 @@ static void test_no_memory_is_lost() {
     Screens::showLauncher();
     run(100);
     Screens::showTimer();
+    run(100);
+    Screens::showUnits();
     run(100);
   }
   lv_mem_monitor(&after);
@@ -224,6 +304,7 @@ int main(int, char **) {
   strcpy(status.clock, "14:32");
   status.battery = 82;
   Screens::onOpenTimer = []() { lv_async_call([](void *) { Screens::showTimer(); }, nullptr); };
+  Screens::onOpenUnits = []() { lv_async_call([](void *) { Screens::showUnits(); }, nullptr); };
   Screens::onHome = []() { lv_async_call([](void *) { Screens::showLauncher(); }, nullptr); };
   Screens::begin();
   Screens::showLauncher();
@@ -234,6 +315,8 @@ int main(int, char **) {
   RUN_TEST(test_two_timers_run_while_the_launcher_is_open);
   RUN_TEST(test_alarm_flashes_until_touched);
   RUN_TEST(test_both_over_need_a_touch_each);
+  RUN_TEST(test_units_lead_to_the_values);
+  RUN_TEST(test_units_scrolling);
   RUN_TEST(test_all_numerals);
   RUN_TEST(test_no_memory_is_lost);
   return UNITY_END();

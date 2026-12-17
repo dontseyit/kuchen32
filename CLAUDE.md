@@ -8,7 +8,7 @@ Pins and measured hardware data: [docs/hardware.md](docs/hardware.md).
 `pio` is not on PATH; use `~/.platformio/penv/bin/pio`.
 
 - `pio run` builds the firmware (env `kuchen32`).
-- `pio test -e native` runs host tests for hardware-free logic (`src/ImuCal.h`, `src/Countdown.h`).
+- `pio test -e native` runs host tests for hardware-free logic (`src/ImuCal.h`, `src/Countdown.h`, `src/Units.h`).
 - `pio test -e screens` runs the real screens (`src/Screens.cpp`) on the host and taps through them. With `SCREENS_OUT=<folder>` it also saves a picture of each screen: look at them after every UI change.
 - The user flashes the board and reports logs. Ask for device behaviour verification.
 
@@ -29,8 +29,9 @@ Setup in `platformio.ini`:
 
 - `src/main.cpp`: board bring-up (display, touch, RTC, power chip, BOOT button, dimming).
 - `src/Screens.*`: everything that is drawn. LVGL only, no Arduino, so the host test can run it. Changes to the model call `refreshSoon()`; never rebuild a screen from inside an LVGL event.
-- `src/Apps.cpp`: launcher, timer and the status service as esp-base apps. They only navigate, feed the status bar and ring.
+- `src/Apps.cpp`: launcher, timer, units and the status service as esp-base apps. They only navigate, feed the status bar and ring.
 - `src/Countdown.h`: the timer logic. It computes from `millis()`, so timers run whatever the screen shows.
+- `src/Units.h`: the tables of the Units app. Never change a weight without a source: they are listed in [docs/superpowers/specs/2026-12-17-units-design.md](docs/superpowers/specs/2026-12-17-units-design.md), and `test/test_units` compares every value with Health Canada's table.
 - `src/Sound.*`: the alarm beep, played by its own task.
 - Design: [docs/superpowers/specs/2026-12-17-launcher-timer-design.md](docs/superpowers/specs/2026-12-17-launcher-timer-design.md).
 
@@ -64,7 +65,7 @@ Setup in `platformio.ini`:
 
 ## Status
 
-- **Firmware now (0.3.0):** launcher with one app, the kitchen timer (two timers, alarm with sound and flashing screen). The launcher shows one tile; it needs a grid when the second app arrives.
+- **Firmware now (0.3.0):** launcher with two apps: the kitchen timer (two timers, alarm with sound and flashing screen) and Units (what cups and spoons hold and weigh). Two tiles fill the launcher; a third and fourth app need half-width tiles.
 - **Verified on the device:** display, touch, IMU sampling and calibration, PMU, WiFi, portal and clock on esp-base 2.1.0, launcher, timer, alarm and speaker.
-- **Not verified on the device:** the timer layout with the corners as buttons (2026-12-17), legibility of the "Retrotronic DX" colours when dimmed, BOOT button.
+- **Not verified on the device:** the Units app, above all how smoothly its lists scroll; the timer layout with the corners as buttons (2026-12-17), legibility of the "Retrotronic DX" colours when dimmed, BOOT button.
 - **Not brought up:** microphones.

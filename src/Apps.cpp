@@ -1,4 +1,4 @@
-// The launcher and the timer as apps of esp-base's framework. They only switch
+// The launcher, the timer and the units as apps of esp-base's framework. They only switch
 // screens (Screens.*). The service keeps the status bar fresh and rings the
 // alarm, whichever app is open.
 #include <EspBase.h>
@@ -25,6 +25,15 @@ class TimerApp : public App {
 };
 REGISTER_APP(TimerApp);
 
+class UnitsApp : public App {
+ public:
+  UnitsApp() : App({.id = "units", .name = "Units", .order = 20}) {}
+  void open(const String &) override { Screens::showUnits(); }
+  // BOOT goes up one level at a time; unconsumed at the top, it closes the app.
+  bool input(const InputEvent &ev) override { return ev.type == InputEvent::Press && ev.code == InputCode::Back && Screens::unitsBack(); }
+};
+REGISTER_APP(UnitsApp);
+
 class StatusService : public App {
  public:
   StatusService() : App({.id = "status", .name = "Status bar and alarm", .tickHz = 10, .flags = AppHidden}) {}
@@ -33,7 +42,8 @@ class StatusService : public App {
     _base = &base;
     static AppManager *apps = &manager();
     Screens::onOpenTimer = []() { apps->push("timer"); };
-    Screens::onHome = []() { apps->key(InputCode::Back); };
+    Screens::onOpenUnits = []() { apps->push("units"); };
+    Screens::onHome = []() { apps->popToRoot(); };
   }
 
   void tick(uint32_t) override {

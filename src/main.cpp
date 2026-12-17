@@ -135,8 +135,8 @@ static void touchReadCb(lv_indev_t *, lv_indev_data_t *data) {
   data->state = down ? LV_INDEV_STATE_PRESSED : LV_INDEV_STATE_RELEASED;
 }
 
-// The BOOT button does what the top bar does: back to the launcher. During an
-// alarm it stops the sound, for hands too wet for the screen.
+// The BOOT button goes back: one level in the units, else to the launcher. During
+// an alarm it stops the sound, for hands too wet for the screen.
 static void buttonPoll() {
   static bool pressed = false;
   static uint32_t changedAt = 0;

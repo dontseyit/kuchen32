@@ -2,8 +2,11 @@
 
 #include <string.h>
 
+#include "Units.h"
+
 Countdown Screens::timers[2];
 void (*Screens::onOpenTimer)() = nullptr;
+void (*Screens::onOpenUnits)() = nullptr;
 void (*Screens::onHome)() = nullptr;
 
 namespace {
@@ -19,7 +22,9 @@ constexpr uint32_t PLUM = 0x392B35, WINE = 0x713F52, RED = 0xBB474F;
 
 constexpr int W = 410, H = 502, PAD = 8;
 constexpr int BAR_H = 56, BAR_PAD = 36;  // the texts keep clear of the panel's round corners
-constexpr int TILE_Y = 60;
+constexpr int TILE_Y = 60, TILE_H = 213, TILE_GAP = 8;
+// Units: a title that leads back, above a list. A row is cut off at the bottom, which shows that the list scrolls.
+constexpr int TITLE_H = 62, ROW_H = 84, ROW_PAD = 28;
 // Timer screen: a quarter of the middle is one + button, behind the disc and the digits.
 constexpr int QUARTER_Y = 62, QUARTER_W = W / 2, QUARTER_H = 162;
 constexpr int DISC = 230, DISC_Y = 109, DIGITS_Y = 172;
@@ -30,10 +35,12 @@ constexpr int CELL_W = 84, COLON_W = 40, DIGIT_H = 104, DIGITS_W = 4 * CELL_W + 
 constexpr uint32_t FLASH_MS = 500;       // one flash a second: below the 3 a second that can trigger seizures
 constexpr uint32_t SHIFT_MS = 2 * 60000;  // moves the picture a few pixels so nothing burns into the AMOLED
 
-enum class View : uint8_t { None, Launcher, Timer };
+enum class View : uint8_t { None, Launcher, Timer, Units };
 View view = View::None;
 int selected = 0;
 int alarmOf = -1;  // timer shown by the open alarm
+// Where the units are: -1 = the list itself is shown. Category 0 is the volumes, the others are Units::GROUPS.
+int category = -1, food = -1;
 Screens::Status status;
 
 // Objects of the visible screen, null when it has none.
@@ -50,13 +57,13 @@ struct Pen {
   lv_color_t ink;
 };
 
-void line(const Pen &p, int x1, int y1, int x2, int y2) {
+void line(const Pen &p, int x1, int y1, int x2, int y2, int width = STROKE) {
   lv_draw_line_dsc_t d;
   lv_draw_line_dsc_init(&d);
   d.p1 = {p.x + x1, p.y + y1};
   d.p2 = {p.x + x2, p.y + y2};
   d.color = p.ink;
-  d.width = STROKE;
+  d.width = width;
   d.round_start = d.round_end = 1;
   lv_draw_line(p.layer, &d);
 }
@@ -166,7 +173,7 @@ void drawDigits(lv_event_t *e) {
   }
 }
 
-enum class Shape : intptr_t { Play, Pause, Square, Dial };
+enum class Shape : intptr_t { Play, Pause, Square, Dial, Cup, Back, Next };
 
 void drawShape(lv_event_t *e) {
   Pen p = penFor(e);
@@ -178,11 +185,28 @@ void drawShape(lv_event_t *e) {
       break;
     case Shape::Square: rect(p, 0, 2, 28, 28); break;
     case Shape::Dial:
-      rect(p, 0, 0, 200, 200, LV_RADIUS_CIRCLE);
+      rect(p, 0, 0, 116, 116, LV_RADIUS_CIRCLE);
       p.ink = lv_color_hex(RED);
-      arc(p, 100, 100, 50, 270, 360, 100);
+      arc(p, 58, 58, 29, 270, 360, 58);
       p.ink = lv_color_hex(PLUM);
-      rect(p, 87, 87, 26, 26, LV_RADIUS_CIRCLE);
+      rect(p, 50, 50, 16, 16, LV_RADIUS_CIRCLE);
+      break;
+    case Shape::Cup:  // a measuring cup, half full
+      p.ink = lv_color_hex(PLUM);
+      arc(p, 84, 52, 22, 0, 360, 12);
+      rect(p, 4, 8, 80, 100);
+      p.ink = lv_color_hex(SAND);
+      rect(p, 14, 56, 60, 42);
+      rect(p, 50, 22, 24, 6);
+      rect(p, 50, 38, 24, 6);
+      break;
+    case Shape::Back:
+      line(p, 13, 3, 3, 13, 5);
+      line(p, 3, 13, 13, 23, 5);
+      break;
+    case Shape::Next:
+      line(p, 3, 3, 13, 13, 5);
+      line(p, 13, 13, 3, 23, 5);
       break;
   }
 }
@@ -298,29 +322,38 @@ void refreshLauncher() {
   char text[16] = "", one[6];
   for (const Countdown &t : timers) {
     if (t.empty()) continue;
-    if (text[0] != '\0') strcat(text, "   ");
+    if (text[0] != '\0') strcat(text, "\n");
     strcat(text, mmss(one, t.seconds(lv_tick_get())));
   }
   setText(launcherTimes, text);
-  // Fixed width: the digits differ in width and the times would twitch every second.
-  lv_obj_set_width(launcherTimes, strlen(text) > 5 ? 290 : 134);
-  setText(launcherNotice, status.notice);
   lv_obj_set_flag(launcherTimes, LV_OBJ_FLAG_HIDDEN, text[0] == '\0');
-  lv_obj_set_flag(launcherNotice, LV_OBJ_FLAG_HIDDEN, text[0] != '\0' || status.notice[0] == '\0');
+  setText(launcherNotice, status.notice);
+}
+
+// Icon on the left; the returned column on the right holds the name and whatever the app adds.
+lv_obj_t *buildTile(int index, uint32_t fill, uint32_t ink, Shape icon, const char *name, lv_event_cb_t onClick) {
+  lv_obj_t *tile = button(root, PAD, TILE_Y + index * (TILE_H + TILE_GAP), W - 2 * PAD, TILE_H, fill, ink, CORNER, onClick);
+  lv_obj_set_flex_align(tile, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+  lv_obj_set_style_pad_left(tile, 26, LV_PART_MAIN);
+  lv_obj_set_style_pad_gap(tile, 28, LV_PART_MAIN);
+  shape(tile, icon, 116, 116);
+  lv_obj_t *texts = area(tile, 0, 0, LV_SIZE_CONTENT, LV_SIZE_CONTENT);
+  flow(texts, LV_FLEX_FLOW_COLUMN, 6);
+  lv_obj_set_flex_align(texts, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START);
+  label(texts, &lv_font_montserrat_42, name);
+  return texts;
 }
 
 void buildLauncher() {
   clear();
   buildBar(false);
-  // ponytail: one app, one tile. Give the tiles a grid when the second app arrives.
-  lv_obj_t *tile = button(root, PAD, TILE_Y, W - 2 * PAD, H - PAD - TILE_Y, SLATE, SAND, CORNER,
-                          [](lv_event_t *) { if (Screens::onOpenTimer) Screens::onOpenTimer(); });
-  flow(tile, LV_FLEX_FLOW_COLUMN, 18);
-  shape(tile, Shape::Dial, 200, 200);
-  label(tile, &lv_font_montserrat_48, "Timer");
-  launcherTimes = label(tile, &lv_font_montserrat_48, "");
-  launcherNotice = label(tile, &lv_font_montserrat_28, "");
+  launcherNotice = label(root, &lv_font_montserrat_20, "");
   lv_obj_set_style_text_align(launcherNotice, LV_TEXT_ALIGN_CENTER, LV_PART_MAIN);
+  lv_obj_align(launcherNotice, LV_ALIGN_TOP_MID, 0, 6);
+  // ponytail: two tiles fill the screen. A third and fourth app need half-width tiles.
+  lv_obj_t *timer = buildTile(0, SLATE, SAND, Shape::Dial, "Timer", [](lv_event_t *) { if (Screens::onOpenTimer) Screens::onOpenTimer(); });
+  launcherTimes = label(timer, &lv_font_montserrat_36, "");
+  buildTile(1, SAGE, BLACK, Shape::Cup, "Units", [](lv_event_t *) { if (Screens::onOpenUnits) Screens::onOpenUnits(); });
   refreshLauncher();
 }
 
@@ -413,6 +446,101 @@ void buildTimer() {
   refreshTimer();
 }
 
+// ---- Units: category, food, values ----------------------------------------------------
+
+constexpr int UNITS_TOP = -1, UNITS_VOLUMES = 0;
+int builtUnits = INT32_MIN;
+int scrolledTo[2] = {};  // of the categories and of the foods, so going back finds the same rows
+
+int unitsPage() { return (category + 1) * 100 + food + 1; }
+int unitsDepth() { return category == UNITS_TOP ? 0 : category == UNITS_VOLUMES || food >= 0 ? 2 : 1; }
+
+lv_obj_t *row(lv_obj_t *list, const char *name) {
+  lv_obj_t *o = area(list, 0, 0, W, ROW_H);
+  lv_obj_set_style_border_side(o, LV_BORDER_SIDE_BOTTOM, LV_PART_MAIN);
+  lv_obj_set_style_border_width(o, 2, LV_PART_MAIN);
+  lv_obj_set_style_border_color(o, lv_color_hex(PLUM), LV_PART_MAIN);
+  lv_obj_set_style_border_opa(o, LV_OPA_COVER, LV_PART_MAIN);
+  lv_obj_align(label(o, &lv_font_montserrat_34, name), LV_ALIGN_LEFT_MID, ROW_PAD, 0);
+  return o;
+}
+
+void valueRow(lv_obj_t *list, const char *name, const char *value) {
+  lv_obj_align(label(row(list, name), &lv_font_montserrat_42, value), LV_ALIGN_RIGHT_MID, -ROW_PAD, 0);
+}
+
+void linkRow(lv_obj_t *list, const char *name, int index, lv_event_cb_t onClick) {
+  lv_obj_t *o = row(list, name);
+  lv_obj_set_style_bg_color(o, lv_color_hex(SLATE), LV_STATE_PRESSED);
+  lv_obj_set_style_bg_opa(o, LV_OPA_COVER, LV_STATE_PRESSED);
+  lv_obj_add_flag(o, LV_OBJ_FLAG_CLICKABLE);
+  lv_obj_add_event_cb(o, onClick, LV_EVENT_CLICKED, (void *)(intptr_t)index);
+  lv_obj_t *next = shape(o, Shape::Next, 16, 26);
+  lv_obj_set_style_text_color(next, lv_color_hex(SAGE), LV_PART_MAIN);
+  lv_obj_align(next, LV_ALIGN_RIGHT_MID, -ROW_PAD, 0);
+}
+
+void buildUnits() {
+  clear();
+  builtUnits = unitsPage();
+  buildBar(true);
+  const Units::Group *group = category > UNITS_VOLUMES ? &Units::GROUPS[category - 1] : nullptr;
+  const Units::Food *item = group != nullptr && food >= 0 ? &group->foods[food] : nullptr;
+
+  lv_obj_t *title = button(root, 0, BAR_H, W, TITLE_H, BLACK, SAGE, CORNER, [](lv_event_t *) {
+    if (Screens::unitsBack()) return;
+    if (Screens::onHome) Screens::onHome();
+  });
+  lv_obj_set_flex_align(title, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+  lv_obj_set_style_pad_left(title, ROW_PAD, LV_PART_MAIN);
+  shape(title, Shape::Back, 16, 26);
+  label(title, &lv_font_montserrat_34, item != nullptr ? item->name : group != nullptr ? group->name : category == UNITS_VOLUMES ? "Cups & spoons" : "Units");
+
+  lv_obj_t *list = area(root, 0, BAR_H + TITLE_H, W, H - BAR_H - TITLE_H);
+  lv_obj_add_flag(list, (lv_obj_flag_t)(LV_OBJ_FLAG_SCROLLABLE | LV_OBJ_FLAG_CLICKABLE));  // clickable: values can be dragged too
+  lv_obj_set_scroll_dir(list, LV_DIR_VER);
+  lv_obj_set_flex_flow(list, LV_FLEX_FLOW_COLUMN);
+
+  if (unitsDepth() == 2) {
+    char text[12];
+    for (const Units::Measure &m : Units::MEASURES) {
+      if (item == nullptr) valueRow(list, m.name, Units::millilitres(text, m));
+      else if (item->cup != 0 ? m.ofFood : m.ofPowder) valueRow(list, m.name, Units::grams(text, *item, m));
+    }
+    lv_obj_t *note = label(list, &lv_font_montserrat_24, "");
+    lv_label_set_text_fmt(note, "%sLevel cups and spoons. 1 cup = 250 ml, 1 tbsp = 15 ml, 1 tsp = 5 ml.", item != nullptr ? item->note : "");
+    lv_obj_set_width(note, W);
+    lv_obj_set_style_text_color(note, lv_color_hex(SAGE), LV_PART_MAIN);
+    lv_obj_set_style_pad_hor(note, ROW_PAD, LV_PART_MAIN);
+    lv_obj_set_style_pad_top(note, 22, LV_PART_MAIN);
+    lv_obj_set_style_pad_bottom(note, 60, LV_PART_MAIN);  // the last line clears the round corners
+  } else if (group != nullptr) {
+    for (int i = 0; i < group->count; ++i) {
+      linkRow(list, group->foods[i].name, i, [](lv_event_t *e) {
+        scrolledTo[1] = lv_obj_get_scroll_y(lv_obj_get_parent((lv_obj_t *)lv_event_get_target(e)));
+        food = (int)(intptr_t)lv_event_get_user_data(e);
+        refreshSoon();
+      });
+    }
+  } else {
+    const auto open = [](lv_event_t *e) {
+      scrolledTo[0] = lv_obj_get_scroll_y(lv_obj_get_parent((lv_obj_t *)lv_event_get_target(e)));
+      scrolledTo[1] = 0;
+      category = (int)(intptr_t)lv_event_get_user_data(e);
+      refreshSoon();
+    };
+    linkRow(list, "Cups & spoons", UNITS_VOLUMES, open);
+    int i = UNITS_VOLUMES;
+    for (const Units::Group &g : Units::GROUPS) linkRow(list, g.name, ++i, open);
+  }
+  if (unitsDepth() < 2) {
+    // The last row can be pulled clear of the round corners.
+    lv_obj_set_style_pad_bottom(list, 40, LV_PART_MAIN);
+    lv_obj_update_layout(list);
+    lv_obj_scroll_to_y(list, scrolledTo[unitsDepth()], LV_ANIM_OFF);
+  }
+}
+
 // ---- Alarm: covers whatever is open ---------------------------------------------------
 
 void closeAlarm() {
@@ -474,6 +602,7 @@ void refresh() {
 
   if (view == View::Timer && timerLayout() != builtLayout) buildTimer();
   if (view == View::Timer) refreshTimer();
+  if (view == View::Units && unitsPage() != builtUnits) buildUnits();
   if (view == View::Launcher) refreshLauncher();
   refreshBar();
 }
@@ -496,6 +625,21 @@ void Screens::showLauncher() {
 void Screens::showTimer() {
   view = View::Timer;
   buildTimer();
+}
+
+void Screens::showUnits() {
+  view = View::Units;
+  category = food = -1;
+  scrolledTo[0] = scrolledTo[1] = 0;
+  buildUnits();
+}
+
+bool Screens::unitsBack() {
+  if (category < 0) return false;
+  if (food >= 0) food = -1;
+  else category = -1;
+  refreshSoon();
+  return true;
 }
 
 void Screens::update(const Status &now) {

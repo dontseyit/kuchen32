@@ -1,4 +1,4 @@
-// The launcher, the timer and the alarm. LVGL only, no Arduino and no board:
+// The launcher, the timer, the units and the alarm. LVGL only, no Arduino and no board:
 // the host test (test/test_screens) taps through this same code.
 #pragma once
 
@@ -15,14 +15,18 @@ struct Status {
 };
 
 extern Countdown timers[2];
-// Navigation belongs to the app framework: set both before begin().
+// Navigation between apps belongs to the app framework: set these before begin().
 extern void (*onOpenTimer)();
+extern void (*onOpenUnits)();
 extern void (*onHome)();
 
 // Once, after the display exists.
 void begin();
 void showLauncher();
 void showTimer();
+void showUnits();  // from the list of categories
+// One level up in the units. false = it is at the top already.
+bool unitsBack();
 // About ten times a second: refreshes the visible screen and opens the alarm.
 void update(const Status &status);
 
