@@ -2,6 +2,7 @@
 
 #include <ESP_I2S.h>
 #include <Wire.h>
+#include <driver/gpio.h>
 
 #include <atomic>
 
@@ -86,6 +87,7 @@ bool Sound::begin(EspBase &b) {
 
   pinMode(PIN_AMP, OUTPUT);
   digitalWrite(PIN_AMP, LOW);
+  gpio_sleep_sel_dis((gpio_num_t)PIN_AMP);  // stays off in light sleep too
   i2s.setPins(PIN_BCLK, PIN_LRCK, PIN_DOUT, -1, PIN_MCLK);
   // The codec needs MCLK running while it is set up, and it stays on.
   bool ok = i2s.begin(I2S_MODE_STD, RATE, I2S_DATA_BIT_WIDTH_16BIT, I2S_SLOT_MODE_STEREO);

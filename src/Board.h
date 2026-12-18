@@ -4,5 +4,6 @@
 namespace Board {
 
 int batteryPercent();  // -1 = no battery connected, or no answer from the power chip
+bool charging();
 
 }  // namespace Board

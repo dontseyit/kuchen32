@@ -55,6 +55,7 @@ class StatusService : public App {
       strftime(s.clock, sizeof(s.clock), "%H:%M", &local);
     }
     s.battery = Board::batteryPercent();
+    s.charging = Board::charging();
     WifiManager &wifi = _base->wifi();
     if (!wifi.isConnected() && wifi.apActive()) snprintf(s.notice, sizeof(s.notice), "WiFi setup: join\n%s", wifi.apSsid().c_str());
     Screens::update(s);

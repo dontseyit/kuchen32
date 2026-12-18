@@ -98,6 +98,17 @@ the real rate.
 | Button | ESP32-C6 GPIO | Notes |
 | --- | ---: | --- |
 | BOOT | 9 | Closes to GND: `INPUT_PULLUP`, pressed = LOW |
+| PWR | 18 (`SYS_OUT`) | Also the power key of the AXP2101 (`PWRON`). Inverted by a transistor: pressed = HIGH |
+
+### Sleep and wake-up
+
+From the schematic V1.0, the AXP2101 datasheet V1.0 and the ESP32-C6 datasheet v1.6. Nothing here is measured on the board yet.
+
+- **Deep sleep** can only be ended by GPIO 0 to 7 or the chip's timer. No button and no touch is on those pins, so it would not react to the user.
+- **Light sleep** can be ended by any GPIO: BOOT (9), PWR (18), touch interrupt (15), or the timer. RAM and `millis()` survive. Chip alone: 35 to 180 uA.
+- **Power off** through the AXP2101 (`shutdown()`): everything loses power except the RTC. About 40 uA from the battery. Only the PWR button (held for `ONLEVEL`, 128 ms to 2 s) or plugging in USB turns the board on again, with a full boot.
+- The RTC's alarm output (`RTC_INT`) and the AXP2101's interrupt are not connected to the MCU or to each other, so nothing can turn the board on at a set time.
+- `ALDO1` supplies the analog side of the audio chips (`A3V3`), `ALDO2` is tied to the panel's power enable (`DSI_PWR_EN`). Everything else hangs on `DCDC1` (3.3 V).
 
 ### Audio
 

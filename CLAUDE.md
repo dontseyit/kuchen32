@@ -8,7 +8,7 @@ Pins and measured hardware data: [docs/hardware.md](docs/hardware.md).
 `pio` is not on PATH; use `~/.platformio/penv/bin/pio`.
 
 - `pio run` builds the firmware (env `kuchen32`).
-- `pio test -e native` runs host tests for hardware-free logic (`src/ImuCal.h`, `src/Countdown.h`, `src/Units.h`).
+- `pio test -e native` runs host tests for hardware-free logic (`src/ImuCal.h`, `src/Countdown.h`, `src/Units.h`, `src/Sleep.h`).
 - `pio test -e screens` runs the real screens (`src/Screens.cpp`) on the host and taps through them. With `SCREENS_OUT=<folder>` it also saves a picture of each screen: look at them after every UI change.
 - The user flashes the board and reports logs. Ask for device behaviour verification.
 
@@ -28,6 +28,7 @@ Setup in `platformio.ini`:
 ## Structure
 
 - `src/main.cpp`: board bring-up (display, touch, RTC, power chip, BOOT button, dimming).
+- `src/Sleep.h`: when the device dims, shows the idle clock, turns the screen off or powers off. `sleepLoop()` in `main.cpp` acts on it. The times are portal settings (`clock_min`, `off_min`).
 - `src/Screens.*`: everything that is drawn. LVGL only, no Arduino, so the host test can run it. Changes to the model call `refreshSoon()`; never rebuild a screen from inside an LVGL event.
 - `src/Apps.cpp`: launcher, timer, units and the status service as esp-base apps. They only navigate, feed the status bar and ring.
 - `src/Countdown.h`: the timer logic. It computes from `millis()`, so timers run whatever the screen shows.
@@ -56,7 +57,12 @@ Setup in `platformio.ini`:
   - Set to 224.2 Hz, ±16 g, ±1024 °/s, about 30 Hz bandwidth. The real rate on the first unit is 218.1 Hz; take time from the MCU timestamp of each sample, not the nominal rate.
   - A high-priority task reads each sample on the data-ready edge (INT2, GPIO 17) and queues it for `loop()`. It uses the I²C HAL (`i2cWriteReadNonStop`), never `Wire`, whose buffers belong to the loop task. After `Imu::begin()` nothing else may talk to the sensor.
   - Do not use the sensor's FIFO: samples arriving while it is read are discarded (datasheet 8.7).
-- **PMU (AXP2101):** the firmware only reads it and leaves charger and rail settings at the board defaults (charger 4200 mV, 200 mA). Include `pin_config.h` before `XPowersLib.h`; it selects the chip.
+- **PMU (AXP2101):** the firmware leaves charger and rail settings at the board defaults (charger 4200 mV, 200 mA). It sets the power-on press of the PWR button to 128 ms and switches the board off with `shutdown()`. Include `pin_config.h` before `XPowersLib.h`; it selects the chip.
+- **Sleep** (wiring and figures in [docs/hardware.md](docs/hardware.md)):
+  - No button and no touch can end deep sleep, so it is not used. On battery the chip naps in light sleep; with no timer running the power chip cuts all power, and only PWR or USB turns it on.
+  - Light sleep lets go of every pin unless `gpio_sleep_sel_dis()` was called for it. An output that must hold its level needs that call.
+  - Light sleep needs WiFi off first (`base.wifi().setEnabled(false)`, then wait until `enabled()` is false).
+  - On USB power, or while somebody has the portal open, it never goes further than the idle clock and keeps WiFi on.
 - **Clock (PCF85063 RTC, in `main.cpp`):**
   - esp-base owns the time: NTP when connected as a station, else the clock of a browser that opens the portal (for AP mode), else `time set` in the console. `time` shows the time and its source. The zone is `cfg.timezone`; the stored key `tz` overrides it.
   - The project only reads the RTC at boot and writes it on every sync (`base.onTimeSynced()`).
@@ -67,5 +73,5 @@ Setup in `platformio.ini`:
 
 - **Firmware now (0.3.0):** launcher with two apps: the kitchen timer (two timers, alarm with sound and flashing screen) and Units (what cups and spoons hold and weigh). Two tiles fill the launcher; a third and fourth app need half-width tiles.
 - **Verified on the device:** display, touch, IMU sampling and calibration, PMU, WiFi, portal and clock on esp-base 2.1.0, launcher, timer, alarm and speaker.
-- **Not verified on the device:** the Units app, above all how smoothly its lists scroll; the timer layout with the corners as buttons (2026-12-17), legibility of the "Retrotronic DX" colours when dimmed, BOOT button.
+- **Not verified on the device:** all of sleep: idle clock, naps and waking from them, alarm out of a nap, power off and PWR; the Units app, above all how smoothly its lists scroll; the timer layout with the corners as buttons (2026-12-17), legibility of the "Retrotronic DX" colours when dimmed, BOOT button.
 - **Not brought up:** microphones.

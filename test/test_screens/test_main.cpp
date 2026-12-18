@@ -200,6 +200,14 @@ static void drag(int from, int to) {
 static void test_units_lead_to_the_values() {
   home();
   save("10-launcher-two-apps");
+  // Charging: a bolt on the left of the percentage.
+  TEST_ASSERT_TRUE(visible("82%"));
+  status.charging = true;
+  run(200);
+  TEST_ASSERT_TRUE(visible(LV_SYMBOL_CHARGE " 82%"));
+  save("10-launcher-charging");
+  status.charging = false;
+  run(200);
   tap(205, 387);
   TEST_ASSERT_TRUE(visible("Units"));
   save("11-units");
@@ -253,7 +261,76 @@ static void test_units_scrolling() {
   TEST_ASSERT_TRUE(visible("Timer"));
 }
 
+static void test_idle_clock() {
+  home();
+  run(200);
+  Screens::showIdle(true);
+  run(200);
+  TEST_ASSERT_TRUE(Screens::idleShown());
+  save("20-idle");
+  strcpy(status.clock, "09:57");
+  run(200);
+  save("21-idle-other-time");
+  strcpy(status.clock, "--:--");
+  run(200);
+  save("22-idle-no-time");
+  strcpy(status.clock, "14:32");
+  Screens::showIdle(false);
+  run(200);
+
+  tap(205, 170);
+  show(0);
+  add5(); add1();
+  go();
+  TEST_ASSERT_EQUAL_INT(1, Screens::nextAlarm() > 0);
+  run(30000);
+  // A running timer comes first, the clock goes small.
+  Screens::showIdle(true);
+  run(200);
+  TEST_ASSERT_TRUE(visible("Timer 1", lv_layer_top()) && visible("14:32", lv_layer_top()));
+  TEST_ASSERT_FALSE(visible("Timer 2", lv_layer_top()));
+  save("23-idle-timer");
+  Screens::showIdle(false);
+  run(200);
+  show(1);
+  add10();
+  go();
+  Screens::showIdle(true);
+  run(200);
+  TEST_ASSERT_TRUE(visible("Timer 1", lv_layer_top()) && visible("Timer 2", lv_layer_top()));
+  save("24-idle-two-timers");
+  Screens::showIdle(false);
+  reset();  // timer 2 again
+  TEST_ASSERT_FALSE(Screens::timers[1].running);
+  Screens::showIdle(true);
+  run(200);
+  TEST_ASSERT_FALSE(visible("Timer 2", lv_layer_top()));
+  Screens::showIdle(false);
+  show(0);
+  Screens::showIdle(true);
+  run(200);
+
+  // The touch that wakes it must not press Reset underneath.
+  press(64, 441);
+  Screens::showIdle(false);
+  run(500);
+  down = false;
+  run(200);
+  TEST_ASSERT_TRUE(Screens::timers[0].running);
+
+  // An alarm shows over the idle clock.
+  Screens::showIdle(true);
+  run(6 * 60000);
+  TEST_ASSERT_EQUAL_INT(0, Screens::ringing());
+  TEST_ASSERT_TRUE(visible("Touch to stop", lv_layer_top()));
+  Screens::showIdle(false);
+  tap(205, 280);
+  TEST_ASSERT_EQUAL_INT(-1, Screens::ringing());
+  TEST_ASSERT_EQUAL_INT(Screens::NO_ALARM, Screens::nextAlarm());
+}
+
 static void test_all_numerals() {
+  home();
   tap(205, 170);
   for (const uint32_t s : {12 * 60 + 34, 56 * 60 + 48, 9 * 60 + 47}) {
     Screens::timers[0].reset();
@@ -277,6 +354,9 @@ static void test_no_memory_is_lost() {
     run(100);
     Screens::showUnits();
     run(100);
+    Screens::showIdle(true);
+    run(100);
+    Screens::showIdle(false);
   }
   lv_mem_monitor(&after);
   printf("LVGL pool: %u of %u bytes used, %u at most\n", (unsigned)(after.total_size - after.free_size), (unsigned)after.total_size,
@@ -317,6 +397,7 @@ int main(int, char **) {
   RUN_TEST(test_both_over_need_a_touch_each);
   RUN_TEST(test_units_lead_to_the_values);
   RUN_TEST(test_units_scrolling);
+  RUN_TEST(test_idle_clock);
   RUN_TEST(test_all_numerals);
   RUN_TEST(test_no_memory_is_lost);
   return UNITY_END();

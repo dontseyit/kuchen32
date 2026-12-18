@@ -12,7 +12,7 @@ Approved on 2026-12-17 from mockups. Wall-mounted in a kitchen, used mid-task wi
 - The clock (HH:MM) and the battery are on every screen. Tapping them, or pressing BOOT, leads to the launcher.
 - Timers keep counting whatever is on the screen. A reboot or power cut clears them.
 - When a timer is over: sound, a flash once a second (3 or more a second can trigger seizures) and the time since it finished, until a touch. The touch sets that timer to 0:00. If both are over, each needs its own touch. BOOT stops the alarm too.
-- After a minute without touch the screen dims but stays on. Every two minutes the picture moves by 3 pixels against burn-in.
+- After a minute without touch the screen dims but stays on.
 - While the device is its own access point, the launcher shows which network to join.
 
 ## Look

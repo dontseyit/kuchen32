@@ -32,8 +32,12 @@ constexpr int GO_Y = 402, GO_H = 78, RESET_X = 20, RESET_W = 88, GO_X = 122, GO_
 constexpr int CORNER = 10;
 constexpr int CELL_W = 84, COLON_W = 40, DIGIT_H = 104, DIGITS_W = 4 * CELL_W + COLON_W, STROKE = 14;
 
+constexpr int IDLE_X2 = 3;  // the idle clock's numerals, in halves of the timer's size
+constexpr int IDLE_W = 2 * CELL_W * IDLE_X2 / 2, IDLE_ROW = DIGIT_H * IDLE_X2 / 2, IDLE_GAP = 14, IDLE_H = 2 * IDLE_ROW + IDLE_GAP;
+// With timers running: each one's name over its time, the clock small below.
+constexpr int IDLE_NAME_H = 42, IDLE_NAME_GAP = 10, IDLE_TIMER_GAP = 26, IDLE_SMALL_GAP = 34, IDLE_SMALL_H = 48;
+
 constexpr uint32_t FLASH_MS = 500;       // one flash a second: below the 3 a second that can trigger seizures
-constexpr uint32_t SHIFT_MS = 2 * 60000;  // moves the picture a few pixels so nothing burns into the AMOLED
 
 enum class View : uint8_t { None, Launcher, Timer, Units };
 View view = View::None;
@@ -48,6 +52,7 @@ lv_obj_t *root, *clockLabel, *batteryLabel;
 lv_obj_t *launcherTimes, *launcherNotice;
 lv_obj_t *otherTime, *digits, *drain;  // drain: the disc, only while it drains
 lv_obj_t *alarmBox, *alarmDigits, *alarmClock, *alarmBattery;
+lv_obj_t *idleBox, *idleClock, *idleSmall, *idleDigits[2];
 
 // ---- Drawing -------------------------------------------------------------------
 
@@ -55,15 +60,19 @@ struct Pen {
   lv_layer_t *layer;
   int x, y;
   lv_color_t ink;
+  int x2 = 2;  // scale in halves: 2 = as given, 3 = one and a half times as large
+  int at(int v) const { return v * x2 / 2; }
+  // Even when enlarged: an odd width leaves bumps where two strokes meet.
+  int wide(int v) const { return x2 == 2 ? v : at(v) & ~1; }
 };
 
 void line(const Pen &p, int x1, int y1, int x2, int y2, int width = STROKE) {
   lv_draw_line_dsc_t d;
   lv_draw_line_dsc_init(&d);
-  d.p1 = {p.x + x1, p.y + y1};
-  d.p2 = {p.x + x2, p.y + y2};
+  d.p1 = {p.x + p.at(x1), p.y + p.at(y1)};
+  d.p2 = {p.x + p.at(x2), p.y + p.at(y2)};
   d.color = p.ink;
-  d.width = width;
+  d.width = p.wide(width);
   d.round_start = d.round_end = 1;
   lv_draw_line(p.layer, &d);
 }
@@ -72,9 +81,9 @@ void line(const Pen &p, int x1, int y1, int x2, int y2, int width = STROKE) {
 void arc(const Pen &p, int cx, int cy, int r, int from, int to, int width = STROKE) {
   lv_draw_arc_dsc_t d;
   lv_draw_arc_dsc_init(&d);
-  d.center = {p.x + cx, p.y + cy};
-  d.radius = (uint16_t)(r + width / 2);
-  d.width = width;
+  d.center = {p.x + p.at(cx), p.y + p.at(cy)};
+  d.radius = (uint16_t)(p.at(r) + p.wide(width) / 2);
+  d.width = p.wide(width);
   d.start_angle = from;
   d.end_angle = to;
   d.color = p.ink;
@@ -87,7 +96,7 @@ void rect(const Pen &p, int x, int y, int w, int h, int radius = 0) {
   lv_draw_rect_dsc_init(&d);
   d.bg_color = p.ink;
   d.radius = radius;
-  const lv_area_t a = {p.x + x, p.y + y, p.x + x + w - 1, p.y + y + h - 1};
+  const lv_area_t a = {p.x + p.at(x), p.y + p.at(y), p.x + p.at(x) + p.at(w) - 1, p.y + p.at(y) + p.at(h) - 1};
   lv_draw_rect(p.layer, &d, &a);
 }
 
@@ -151,6 +160,9 @@ void numeral(const Pen &p, char c) {
       line(p, 30, 97, 64, 52);
       arc(p, 42, 35, 28, 0, 360);
       break;
+    case '-':  // the time is not known yet
+      line(p, 24, 52, 60, 52);
+      break;
     case ':':
       rect(p, 12, 28, 16, 16, LV_RADIUS_CIRCLE);
       rect(p, 12, 64, 16, 16, LV_RADIUS_CIRCLE);
@@ -170,6 +182,19 @@ void drawDigits(lv_event_t *e) {
   for (const char *c = (const char *)lv_event_get_user_data(e); *c != '\0'; ++c) {
     numeral(p, *c);
     p.x += *c == ':' ? COLON_W : CELL_W;
+  }
+}
+
+// Hours over minutes.
+void drawIdle(lv_event_t *e) {
+  Pen p = penFor(e);
+  const int left = p.x, top = p.y;
+  p.x2 = IDLE_X2;
+  for (int i = 0; i < 4; ++i) {
+    p.x = left + (i % 2) * p.at(CELL_W);
+    p.y = top + (i / 2) * (IDLE_ROW + IDLE_GAP);
+    p.ink = lv_color_hex(i < 2 ? SAND : SAGE);
+    numeral(p, status.clock[i < 2 ? i : i + 1]);
   }
 }
 
@@ -295,14 +320,14 @@ void clear() {
   otherTime = digits = drain = nullptr;
 }
 
-void batteryTextOf(char (&out)[8]) {
+void batteryTextOf(char (&out)[12]) {
   if (status.battery < 0) lv_snprintf(out, sizeof(out), "USB");
-  else lv_snprintf(out, sizeof(out), "%d%%", status.battery);
+  else lv_snprintf(out, sizeof(out), "%s%d%%", status.charging ? LV_SYMBOL_CHARGE " " : "", status.battery);
 }
 
 void refreshBar() {
   setText(clockLabel, status.clock);
-  char text[8];
+  char text[12];
   batteryTextOf(text);
   setText(batteryLabel, text);
 }
@@ -580,10 +605,65 @@ void refreshAlarm() {
     lv_obj_set_style_text_color(alarmBox, lv_color_hex(lit ? PLUM : SAND), LV_PART_MAIN);
   }
   setText(alarmClock, status.clock);
-  char text[8];
+  char text[12];
   batteryTextOf(text);
   setText(alarmBattery, text);
   setDigits(alarmDigits, alarmText, timers[alarmOf].seconds(now));
+}
+
+// ---- Idle clock: covers whatever is open, under an alarm --------------------------------
+// Running timers come first. Without one, hours over minutes in large numerals.
+
+char idleDrawn[6] = "", idleText[2][6];
+int idleMode = -1;  // bit i set: timer i runs
+
+int idleRunning() {
+  int mode = 0;
+  for (int i = 0; i < 2; ++i) mode |= timers[i].running ? 1 << i : 0;
+  return mode;
+}
+
+void buildIdle(int mode) {
+  lv_obj_clean(idleBox);
+  idleClock = idleSmall = idleDigits[0] = idleDigits[1] = nullptr;
+  idleMode = mode;
+  idleDrawn[0] = '\0';
+  if (mode == 0) {
+    idleClock = area(idleBox, (W - IDLE_W) / 2, (H - IDLE_H) / 2, IDLE_W, IDLE_H);
+    lv_obj_add_event_cb(idleClock, drawIdle, LV_EVENT_DRAW_MAIN, nullptr);
+    return;
+  }
+  const int count = (mode & 1) + (mode >> 1 & 1);
+  const int height = count * (IDLE_NAME_H + IDLE_NAME_GAP + DIGIT_H) + (count - 1) * IDLE_TIMER_GAP + IDLE_SMALL_GAP + IDLE_SMALL_H;
+  int y = (H - height) / 2;
+  for (int i = 0; i < 2; ++i) {
+    if ((mode & 1 << i) == 0) continue;
+    if (y > (H - height) / 2) y += IDLE_TIMER_GAP;
+    lv_obj_t *name = area(idleBox, 0, y, W, IDLE_NAME_H);
+    flow(name, LV_FLEX_FLOW_ROW, 14);
+    paint(area(name, 0, 0, 22, 22), RED, SAND, LV_RADIUS_CIRCLE);
+    label(name, &lv_font_montserrat_34, i == 0 ? "Timer 1" : "Timer 2");
+    y += IDLE_NAME_H + IDLE_NAME_GAP;
+    idleText[i][0] = '\0';
+    idleDigits[i] = digitRow(idleBox, (W - DIGITS_W) / 2, y, idleText[i]);
+    y += DIGIT_H;
+  }
+  idleSmall = label(idleBox, &lv_font_montserrat_42, "");
+  lv_obj_set_style_text_color(idleSmall, lv_color_hex(SAGE), LV_PART_MAIN);
+  lv_obj_align(idleSmall, LV_ALIGN_TOP_MID, 0, y + IDLE_SMALL_GAP);
+}
+
+void refreshIdle() {
+  const int mode = idleRunning();
+  if (mode != idleMode) buildIdle(mode);
+  if (idleClock != nullptr && strcmp(idleDrawn, status.clock) != 0) {  // a new minute
+    strcpy(idleDrawn, status.clock);
+    lv_obj_invalidate(idleClock);
+  }
+  setText(idleSmall, status.clock);
+  for (int i = 0; i < 2; ++i) {
+    if (idleDigits[i] != nullptr) setDigits(idleDigits[i], idleText[i], timers[i].seconds(lv_tick_get()));
+  }
 }
 
 void refresh() {
@@ -595,10 +675,10 @@ void refresh() {
     return;  // the screen underneath is covered
   }
   if (alarmOf >= 0) closeAlarm();
-
-  static constexpr int8_t SHIFT[][2] = {{0, 0}, {3, 0}, {3, 3}, {0, 3}};
-  const int8_t *s = SHIFT[lv_tick_get() / SHIFT_MS % 4];
-  if (lv_obj_get_style_x(root, LV_PART_MAIN) != s[0] || lv_obj_get_style_y(root, LV_PART_MAIN) != s[1]) lv_obj_set_pos(root, s[0], s[1]);
+  if (idleBox != nullptr) {
+    refreshIdle();
+    return;
+  }
 
   if (view == View::Timer && timerLayout() != builtLayout) buildTimer();
   if (view == View::Timer) refreshTimer();
@@ -645,6 +725,33 @@ bool Screens::unitsBack() {
 void Screens::update(const Status &now) {
   status = now;
   refresh();
+}
+
+void Screens::showIdle(bool on) {
+  if (on == idleShown()) return;
+  if (!on) {
+    lv_obj_delete(idleBox);
+    idleBox = idleClock = idleSmall = idleDigits[0] = idleDigits[1] = nullptr;
+    refresh();
+    return;
+  }
+  idleBox = area(lv_layer_top(), 0, 0, W, H);
+  paint(idleBox, BLACK, SAND, 0);
+  lv_obj_add_flag(idleBox, LV_OBJ_FLAG_CLICKABLE);
+  // main.cpp takes the touch as activity and closes the clock; the finger must not press what is underneath.
+  lv_obj_add_event_cb(idleBox, [](lv_event_t *) { lv_indev_wait_release(lv_indev_active()); }, LV_EVENT_PRESSED, nullptr);
+  idleMode = -1;
+  refreshIdle();
+}
+
+bool Screens::idleShown() { return idleBox != nullptr; }
+
+int32_t Screens::nextAlarm() {
+  int32_t next = NO_ALARM;
+  for (const Countdown &t : timers) {
+    if (t.running && t.remaining(lv_tick_get()) < next) next = t.remaining(lv_tick_get());
+  }
+  return next;
 }
 
 int Screens::ringing() {

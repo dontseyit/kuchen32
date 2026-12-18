@@ -3,6 +3,9 @@
 // The apps are in Apps.cpp, what they show in Screens.cpp.
 // Display and touch code follows examples/06_LVGL_Arduino_v9.
 #include <Arduino.h>
+#include <driver/gpio.h>
+#include <esp_sleep.h>
+#include <sys/time.h>
 #include <Wire.h>
 #include <lvgl.h>
 #include <EspBase.h>
@@ -12,6 +15,7 @@
 #include "XPowersLib.h"
 #include "Board.h"
 #include "Screens.h"
+#include "Sleep.h"
 #include "Sound.h"
 #include "SensorPCF85063.hpp"
 
@@ -32,11 +36,13 @@ static constexpr uint32_t TOUCH_STARTUP_INT_MS = 200;
 // The FT3168 pulses INT for every report while it is touched. This long without
 // one ends a touch whose release report was missed.
 static constexpr uint32_t TOUCH_HOLD_MS = 100;
-static constexpr uint8_t BOOT_BUTTON = 9;
+static constexpr uint8_t BOOT_BUTTON = 9;  // pressed = LOW
+static constexpr uint8_t PWR_BUTTON = 18;  // pressed = HIGH; also the power chip's own key
 static constexpr uint32_t DEBOUNCE_MS = 30;
 static constexpr uint8_t BRIGHT = 0xD0;  // the display driver's own default
 static constexpr uint8_t DIM = 0x40;
-static constexpr uint32_t DIM_AFTER_MS = 60000;
+// After a nap: long enough to draw what changed, longer when a finger may be on its way.
+static constexpr uint32_t STAY_UP_MS = 60, STAY_UP_TOUCHED_MS = 1000;
 
 static Arduino_DataBus *bus = new Arduino_ESP32QSPI(LCD_CS, LCD_SCLK, LCD_SDIO0, LCD_SDIO1, LCD_SDIO2, LCD_SDIO3);
 static Arduino_CO5300 *gfx = new Arduino_CO5300(bus, LCD_RESET, 0, LCD_WIDTH, LCD_HEIGHT, 22, 0, 0, 0);
@@ -75,16 +81,25 @@ static void rtcWrite(time_t now) {
 static XPowersPMU pmu;
 static bool pmuOk = false;
 static int battery = -1;
+static bool charging = false;
+static bool usbIn = true;         // until the power chip says otherwise: never sleep on a guess
+static uint32_t unpluggedAt = 0;
 
 int Board::batteryPercent() { return battery; }
+bool Board::charging() { return charging; }
 
 static void pmuPoll() {
   static uint32_t last = 0;
   if (!pmuOk || millis() - last < 1000) return;
   last = millis();
   static const char *const CHARGER[] = {"trickle", "pre", "CC", "CV", "done", "off"};
-  const char *usb = pmu.isVbusIn() ? "usb in" : "no usb";
+  const bool vbus = pmu.isVbusIn();
+  const char *usb = vbus ? "usb in" : "no usb";
   battery = pmu.getBatteryPercent();  // -1 = no battery connected
+  charging = battery >= 0 && pmu.isCharging();
+  const bool powered = vbus || battery < 0;
+  if (usbIn && !powered) unpluggedAt = last;
+  usbIn = powered;
   char text[48];
   if (battery < 0) {
     snprintf(text, sizeof(text), "no battery, %s", usb);
@@ -135,29 +150,119 @@ static void touchReadCb(lv_indev_t *, lv_indev_data_t *data) {
   data->state = down ? LV_INDEV_STATE_PRESSED : LV_INDEV_STATE_RELEASED;
 }
 
-// The BOOT button goes back: one level in the units, else to the launcher. During
-// an alarm it stops the sound, for hands too wet for the screen.
+// BOOT goes back: one level in the units, else to the launcher. Both buttons wake
+// the idle clock and stop an alarm, for hands too wet for the screen.
 static void buttonPoll() {
   static bool pressed = false;
   static uint32_t changedAt = 0;
-  const bool now = digitalRead(BOOT_BUTTON) == LOW;
+  const bool boot = digitalRead(BOOT_BUTTON) == LOW;
+  const bool now = boot || digitalRead(PWR_BUTTON) == HIGH;
   if (now == pressed || millis() - changedAt < DEBOUNCE_MS) return;
   pressed = now;
   changedAt = millis();
   if (!pressed) return;
   lv_display_trigger_activity(nullptr);
   if (Screens::ringing() >= 0) Screens::dismiss();
-  else base.apps().key(InputCode::Back);
+  else if (boot && !Screens::idleShown()) base.apps().key(InputCode::Back);
 }
 
-// Always on, but dimmed while nobody touches it.
-static void backlight() {
-  static uint8_t shown = BRIGHT;
-  const bool idle = Screens::ringing() < 0 && lv_display_get_inactive_time(nullptr) > DIM_AFTER_MS;
-  const uint8_t want = idle ? DIM : BRIGHT;
-  if (want == shown) return;
-  shown = want;
-  gfx->setBrightness(want);
+// ---- Getting quieter (Sleep.h decides when) ---------------------------------------
+
+static const SettingDef CLOCK_AFTER = {
+    .key = "clock_min", .label = "Idle clock after (minutes)", .kind = SettingKind::Number, .def = "2", .min = 1, .max = 60};
+static const SettingDef OFF_AFTER = {
+    .key = "off_min", .label = "On battery: switch off after (minutes)", .kind = SettingKind::Number, .def = "10", .min = 1, .max = 240};
+static Sleep::Limits limits;
+
+static void readLimits() {
+  limits = {(uint32_t)base.settings().getInt(CLOCK_AFTER.key) * 60000, (uint32_t)base.settings().getInt(OFF_AFTER.key) * 60000};
+}
+
+static void sleepBegin() {
+  base.settings().add(CLOCK_AFTER);
+  base.settings().add(OFF_AFTER);
+  base.settings().onChange([](const char *) { readLimits(); });
+  readLimits();
+  pinMode(BOOT_BUTTON, INPUT_PULLUP);
+  pinMode(PWR_BUTTON, INPUT);
+  // Light sleep lets go of every pin by default. These must hold their level, or
+  // the panel and the touch chip are reset, or the panel reads noise as commands.
+  for (const int pin : {LCD_CS, LCD_SCLK, LCD_RESET, TP_RESET}) gpio_sleep_sel_dis((gpio_num_t)pin);
+}
+
+// Light sleep until something needs the chip. RAM, millis() and the time go on.
+// Returns how long to stay up now.
+static uint32_t nap(Sleep::Stage stage) {
+  struct timeval tv;
+  gettimeofday(&tv, nullptr);
+  uint32_t toChange = 60000 - (uint32_t)(tv.tv_sec % 60) * 1000 - (uint32_t)(tv.tv_usec / 1000) + 10;  // the next minute
+  for (const Countdown &t : Screens::timers) {  // a running timer shows its next second sooner
+    const int32_t inSecond = t.running ? t.remaining(lv_tick_get()) % 1000 : 0;
+    const uint32_t next = (inSecond > 0 ? (uint32_t)inSecond : 1000) + 5;
+    if (t.running && next < toChange) toChange = next;
+  }
+  const uint32_t ms = Sleep::napMs(stage, toChange, Screens::nextAlarm());
+  if (ms < STAY_UP_MS) return ms;  // not worth it
+
+  gpio_wakeup_enable((gpio_num_t)BOOT_BUTTON, GPIO_INTR_LOW_LEVEL);
+  gpio_wakeup_enable((gpio_num_t)PWR_BUTTON, GPIO_INTR_HIGH_LEVEL);
+  // With the screen off only the buttons wake it.
+  if (stage == Sleep::Stage::Clock && touchOk) gpio_wakeup_enable((gpio_num_t)TP_INT, GPIO_INTR_LOW_LEVEL);
+  esp_sleep_enable_gpio_wakeup();
+  esp_sleep_enable_timer_wakeup((uint64_t)ms * 1000);
+  esp_light_sleep_start();
+  for (const int pin : {(int)BOOT_BUTTON, (int)PWR_BUTTON, TP_INT}) gpio_wakeup_disable((gpio_num_t)pin);
+  gpio_set_intr_type((gpio_num_t)TP_INT, GPIO_INTR_NEGEDGE);  // waking needs a level, the driver's interrupt an edge
+  return esp_sleep_get_wakeup_cause() == ESP_SLEEP_WAKEUP_GPIO ? STAY_UP_TOUCHED_MS : STAY_UP_MS;
+}
+
+static void enterStage(Sleep::Stage from, Sleep::Stage to) {
+  using Sleep::Stage;
+  static const char *const NAMES[] = {"awake", "dimmed", "idle clock", "screen off, a timer is running", "off"};
+  LOG_I("sleep: %s", NAMES[(int)to]);
+  const bool wasOff = from >= Stage::ScreenOff, off = to >= Stage::ScreenOff;
+  Screens::showIdle(to >= Stage::Clock);
+  if (off && !wasOff) gfx->displayOff();
+  if (!off && wasOff) {
+    lv_refr_now(nullptr);  // the new picture first, then the light
+    gfx->displayOn();
+  }
+  if (!off) gfx->setBrightness(to == Stage::Awake ? BRIGHT : DIM);
+  if (to == Stage::PowerOff) {
+    pmu.shutdown();  // everything but the RTC loses power here
+    delay(500);
+    LOG_E("sleep: the power chip did not switch off");
+  }
+}
+
+static void sleepLoop() {
+  using Sleep::Stage;
+  static Stage stage = Stage::Awake;
+  static uint32_t upSince = 0, stayUp = 0, checkedAt = 0;
+  static bool portalOpen = false;
+  if (millis() - checkedAt >= 100) {  // asking the WiFi driver for its clients is not free
+    checkedAt = millis();
+    portalOpen = base.webConsole().clients() > 0 || base.wifi().apClients() > 0;
+  }
+  const int32_t alarm = Screens::nextAlarm();
+  const Sleep::Now now = {.idleMs = lv_display_get_inactive_time(nullptr),
+                          .batteryMs = usbIn ? 0 : millis() - unpluggedAt + 1,
+                          .timerRunning = alarm != Screens::NO_ALARM,
+                          .ringing = Screens::ringing() >= 0,
+                          .portalOpen = portalOpen};
+  const Stage want = Sleep::stageFor(now, limits);
+  if (want != stage) {
+    enterStage(stage, want);
+    stage = want;
+    upSince = millis();
+    stayUp = STAY_UP_TOUCHED_MS;
+  }
+  const bool radio = stage < Stage::Clock || usbIn || portalOpen;
+  base.wifi().setEnabled(radio);
+  const bool held = digitalRead(BOOT_BUTTON) == LOW || digitalRead(PWR_BUTTON) == HIGH;
+  if (radio || base.wifi().enabled() || held || millis() - upSince < stayUp) return;
+  stayUp = nap(stage);
+  upSince = millis();
 }
 
 static void uiBuild() {
@@ -203,7 +308,7 @@ void setup() {
 
   base.status().add("power", "Power");
   Sound::begin(base);
-  pinMode(BOOT_BUTTON, INPUT_PULLUP);
+  sleepBegin();
 
   const bool displayOk = gfx->begin();
   if (displayOk) gfx->fillScreen(RGB565_BLACK);
@@ -217,10 +322,11 @@ void setup() {
   }
   if (!touchOk) LOG_W("touch init failed, continuing without it");
 
-  // The AXP2101 is only read: measurements are switched on, charger and rail
-  // settings stay as the board ships them. The boot log shows what they are.
+  // Charger and rail settings stay as the board ships them; the boot log shows
+  // what they are. Only the PWR button is set: a short press turns the board on.
   pmuOk = pmu.begin(Wire, AXP2101_SLAVE_ADDRESS, IIC_SDA, IIC_SCL);
   if (pmuOk) {
+    pmu.setPowerKeyPressOnTime(XPOWERS_POWERON_128MS);
     pmu.enableBattDetection();
     pmu.enableBattVoltageMeasure();
     pmu.enableVbusVoltageMeasure();
@@ -235,6 +341,7 @@ void setup() {
 
   if (displayOk) uiBuild();
   if (uiOk) base.apps().start(nullptr, nullptr, "home");  // LVGL draws, so no Frame
+  LOG_I("started in %lu ms", (unsigned long)millis());
 }
 
 void loop() {
@@ -243,7 +350,7 @@ void loop() {
   pmuPoll();
   if (uiOk) {
     buttonPoll();
-    backlight();
     lv_timer_handler();
+    sleepLoop();
   }
 }
