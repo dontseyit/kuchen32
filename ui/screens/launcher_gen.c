@@ -88,25 +88,53 @@ lv_obj_t * launcher_create(void)
 
         lv_obj_t * units_tile = lv_obj_create(lv_obj_0);
         lv_obj_set_name(units_tile, "units_tile");
-        lv_obj_set_width(units_tile, 360);
-        lv_obj_set_flex_flow(units_tile, LV_FLEX_FLOW_ROW);
+        lv_obj_set_x(units_tile, 25);
+        lv_obj_set_y(units_tile, 256);
+        lv_obj_set_width(units_tile, 174);
+        lv_obj_set_height(units_tile, 160);
+        lv_obj_set_flex_flow(units_tile, LV_FLEX_FLOW_COLUMN);
         lv_obj_set_scrollable(units_tile, false);
+        lv_obj_set_style_flex_main_place(units_tile, LV_FLEX_ALIGN_CENTER, 0);
         lv_obj_set_style_flex_cross_place(units_tile, LV_FLEX_ALIGN_CENTER, 0);
         lv_obj_set_style_flex_track_place(units_tile, LV_FLEX_ALIGN_CENTER, 0);
         lv_obj_set_style_bg_color(units_tile, COLOR_SAGE, 0);
         lv_obj_set_style_bg_color(units_tile, COLOR_SAGE_PRESSED, LV_STATE_PRESSED);
         lv_obj_set_style_text_color(units_tile, COLOR_BLACK, 0);
-        lv_obj_set_style_radius(units_tile, 80, 0);
-        lv_obj_set_height(units_tile, 160);
-        lv_obj_set_x(units_tile, 25);
-        lv_obj_set_y(units_tile, 256);
+        lv_obj_set_style_radius(units_tile, 40, 0);
+        lv_obj_set_style_pad_left(units_tile, 0, 0);
+        lv_obj_set_style_pad_row(units_tile, 10, 0);
         lv_obj_add_style(units_tile, &style_tile, 0);
         lv_obj_add_event_cb(units_tile, ui_open_units, LV_EVENT_CLICKED, NULL);
         cup_icon_create(units_tile);
 
         lv_obj_t * lv_label_2 = lv_label_create(units_tile);
         lv_label_set_text(lv_label_2, "Units");
-        lv_obj_set_style_text_font(lv_label_2, font_title, 0);
+        lv_obj_set_style_text_font(lv_label_2, font_value, 0);
+
+        lv_obj_t * recipes_tile = lv_obj_create(lv_obj_0);
+        lv_obj_set_name(recipes_tile, "recipes_tile");
+        lv_obj_set_x(recipes_tile, 211);
+        lv_obj_set_y(recipes_tile, 256);
+        lv_obj_set_width(recipes_tile, 174);
+        lv_obj_set_height(recipes_tile, 160);
+        lv_obj_set_flex_flow(recipes_tile, LV_FLEX_FLOW_COLUMN);
+        lv_obj_set_scrollable(recipes_tile, false);
+        lv_obj_set_style_flex_main_place(recipes_tile, LV_FLEX_ALIGN_CENTER, 0);
+        lv_obj_set_style_flex_cross_place(recipes_tile, LV_FLEX_ALIGN_CENTER, 0);
+        lv_obj_set_style_flex_track_place(recipes_tile, LV_FLEX_ALIGN_CENTER, 0);
+        lv_obj_set_style_bg_color(recipes_tile, COLOR_WINE, 0);
+        lv_obj_set_style_bg_color(recipes_tile, COLOR_WINE_PRESSED, LV_STATE_PRESSED);
+        lv_obj_set_style_text_color(recipes_tile, COLOR_SAND, 0);
+        lv_obj_set_style_radius(recipes_tile, 40, 0);
+        lv_obj_set_style_pad_left(recipes_tile, 0, 0);
+        lv_obj_set_style_pad_row(recipes_tile, 10, 0);
+        lv_obj_add_style(recipes_tile, &style_tile, 0);
+        lv_obj_add_event_cb(recipes_tile, ui_open_recipes, LV_EVENT_CLICKED, NULL);
+        recipe_icon_create(recipes_tile);
+
+        lv_obj_t * lv_label_3 = lv_label_create(recipes_tile);
+        lv_label_set_text(lv_label_3, "Recipes");
+        lv_obj_set_style_text_font(lv_label_3, font_value, 0);
 
         lv_obj_t * settings_button = lv_obj_create(lv_obj_0);
         lv_obj_set_name(settings_button, "settings_button");
@@ -122,10 +150,10 @@ lv_obj_t * launcher_create(void)
         lv_obj_set_style_border_width(settings_button, 0, 0);
         lv_obj_set_style_text_color(settings_button, COLOR_SAND, 0);
         lv_obj_add_event_cb(settings_button, ui_open_settings, LV_EVENT_CLICKED, NULL);
-        lv_obj_t * lv_label_3 = lv_label_create(settings_button);
-        lv_obj_set_align(lv_label_3, LV_ALIGN_CENTER);
-        lv_label_set_text(lv_label_3, "");
-        lv_obj_set_style_text_font(lv_label_3, font_value, 0);
+        lv_obj_t * lv_label_4 = lv_label_create(settings_button);
+        lv_obj_set_align(lv_label_4, LV_ALIGN_CENTER);
+        lv_label_set_text(lv_label_4, "");
+        lv_obj_set_style_text_font(lv_label_4, font_value, 0);
 
         the_root = lv_obj_0;
     }

@@ -7,8 +7,11 @@
 #include "ui.h"  // the screens made in LVGL Pro Editor (ui/)
 
 Countdown Screens::timers[2];
+Recipes::Index Screens::recipes;
+bool (*Screens::loadRecipe)(int id, char *buf, size_t size) = nullptr;
 void (*Screens::onOpenTimer)() = nullptr;
 void (*Screens::onOpenUnits)() = nullptr;
+void (*Screens::onOpenRecipes)() = nullptr;
 void (*Screens::onOpenSettings)() = nullptr;
 void (*Screens::onTestSound)() = nullptr;
 void (*Screens::onHome)() = nullptr;
@@ -35,7 +38,7 @@ constexpr int IDLE_NAME_H = 42, IDLE_NAME_GAP = 10, IDLE_TIMER_GAP = 26, IDLE_SM
 
 constexpr uint32_t FLASH_MS = 500;       // one flash a second: below the 3 a second that can trigger seizures
 
-enum class View : uint8_t { None, Launcher, Timer, Units, Settings };
+enum class View : uint8_t { None, Launcher, Timer, Units, Recipes, Settings };
 View view = View::None;
 int selected = 0;
 int alarmOf = -1;  // timer shown by the open alarm
@@ -444,6 +447,66 @@ void buildUnits() {
   lv_obj_scroll_to_y(list, scrolledTo[unitsDepth()], LV_ANIM_OFF);
 }
 
+// ---- Recipes: the list, then one recipe ---------------------------------------------------
+// In the Units screen (units.xml): the same bar, title and list.
+
+int recipe = 0;            // id of the open recipe, 0 = the list
+int builtRecipe = -1;      // what the screen shows, -1 = no recipe page
+bool recipesStale = false;  // the portal changed what is shown
+int recipesScrolled = 0;   // of the list, so going back finds the same rows
+
+// The rows are link_row and ingredient_row (ui/components), not info_row: 40 info_rows,
+// each with a bindable value, do not fit in LVGL's memory.
+void buildRecipes() {
+  static char text[Recipes::MAX_BYTES + 1];  // labels copy what they show, so one buffer does
+  Recipes::Line lines[Recipes::MAX_LINES];
+  const char *title = "Recipes";
+  int count = 0;
+  if (recipe != 0) {
+    if (Screens::loadRecipe != nullptr && Screens::loadRecipe(recipe, text, sizeof(text))) {
+      count = Recipes::split(text, &title, lines, Recipes::MAX_LINES);
+    } else {
+      recipe = 0;  // deleted in the portal meanwhile
+    }
+  }
+  // The list built again in place stays where it was scrolled to.
+  if (recipe == 0 && builtRecipe == 0) recipesScrolled = lv_obj_get_scroll_y(lv_obj_find_by_name(lv_screen_active(), "list"));
+  builtRecipe = recipe;
+  recipesStale = false;
+
+  setSubject(subject_units_title, title);
+  showMade(units_create);
+  lv_obj_t *list = lv_obj_find_by_name(lv_screen_active(), "list");
+  lv_obj_clean(list);
+  lv_obj_set_style_flex_track_place(list, LV_FLEX_ALIGN_CENTER, LV_PART_MAIN);
+  lv_obj_t *card = iosCard(list);
+  lv_obj_set_style_margin_top(card, 16, LV_PART_MAIN);
+
+  if (recipe != 0) {
+    for (int i = 0; i < count; ++i) ingredient_row_create(card, lines[i].name, lines[i].amount, i + 1 < count);
+    return;
+  }
+  if (Screens::recipes.count == 0) {
+    info_row_create(card, "No recipes yet", "", false, false);
+    char note[112];
+    lv_snprintf(note, sizeof(note), "Add one from a phone or computer on the same WiFi: open %s/app/ in the browser.",
+                status.wifi ? status.address : "192.168.4.1");
+    iosText(list, &style_ios_footer, note);
+    return;
+  }
+  for (int i = 0; i < Screens::recipes.count; ++i) {
+    const Recipes::Entry &r = Screens::recipes.entries[i];
+    lv_obj_t *row = link_row_create(card, r.name, i + 1 < Screens::recipes.count);
+    lv_obj_add_event_cb(row, [](lv_event_t *e) {
+      recipesScrolled = lv_obj_get_scroll_y(listOf(e));
+      recipe = (int)(intptr_t)lv_event_get_user_data(e);
+      refreshSoon();
+    }, LV_EVENT_CLICKED, (void *)(intptr_t)r.id);
+  }
+  lv_obj_update_layout(list);
+  lv_obj_scroll_to_y(list, recipesScrolled, LV_ANIM_OFF);
+}
+
 // ---- Alarm: covers whatever is open ---------------------------------------------------
 
 void closeAlarm() {
@@ -560,6 +623,7 @@ void refresh() {
 
   if (view == View::Timer) refreshTimer();
   if (view == View::Units && unitsPage() != builtUnits) buildUnits();
+  if (view == View::Recipes && (recipe != builtRecipe || recipesStale)) buildRecipes();
   if (view == View::Launcher) refreshLauncher();
   refreshBar();
 }
@@ -574,6 +638,9 @@ extern "C" void ui_open_timer(lv_event_t *) {
 }
 extern "C" void ui_open_units(lv_event_t *) {
   if (Screens::onOpenUnits) Screens::onOpenUnits();
+}
+extern "C" void ui_open_recipes(lv_event_t *) {
+  if (Screens::onOpenRecipes) Screens::onOpenRecipes();
 }
 extern "C" void ui_open_settings(lv_event_t *) {
   if (Screens::onOpenSettings) Screens::onOpenSettings();
@@ -601,8 +668,10 @@ extern "C" void ui_timer_switch(lv_event_t *) {
   selected = 1 - selected;
   refreshSoon();
 }
+// The chevron of units.xml, which the recipes use too.
 extern "C" void ui_units_back(lv_event_t *) {
-  if (!Screens::unitsBack() && Screens::onHome) Screens::onHome();
+  const bool up = view == View::Recipes ? Screens::recipesBack() : Screens::unitsBack();
+  if (!up && Screens::onHome) Screens::onHome();
 }
 extern "C" void ui_test_sound(lv_event_t *) {
   if (Screens::onTestSound) Screens::onTestSound();
@@ -653,6 +722,24 @@ bool Screens::unitsBack() {
   else category = -1;
   refreshSoon();
   return true;
+}
+
+void Screens::showRecipes() {
+  view = View::Recipes;
+  recipe = recipesScrolled = 0;
+  builtRecipe = -1;
+  buildRecipes();
+}
+
+bool Screens::recipesBack() {
+  if (recipe == 0) return false;
+  recipe = 0;
+  refreshSoon();
+  return true;
+}
+
+void Screens::recipesChanged(int id) {
+  if (view == View::Recipes && (recipe == 0 || recipe == id)) recipesStale = true;
 }
 
 void Screens::update(const Status &now) {

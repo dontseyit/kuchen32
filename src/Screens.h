@@ -1,10 +1,11 @@
-// The launcher, the timer, the units, the settings, the idle clock and the alarm. LVGL only, no Arduino and no board:
-// the host test (test/test_screens) taps through this same code.
+// The launcher, the timer, the units, the recipes, the settings, the idle clock and the alarm. LVGL only, no
+// Arduino and no board: the host test (test/test_screens) taps through this same code.
 #pragma once
 
 #include <lvgl.h>
 
 #include "Countdown.h"
+#include "Recipes.h"
 #include "Sleep.h"
 
 namespace Screens {
@@ -23,9 +24,14 @@ struct Status {
 };
 
 extern Countdown timers[2];
+// The recipes on the flash, sorted. RecipeStore.cpp keeps them; read here on the loop task.
+extern Recipes::Index recipes;
+// The stored text of one recipe into buf, 0-terminated. false = it is gone.
+extern bool (*loadRecipe)(int id, char *buf, size_t size);
 // Navigation between apps belongs to the app framework: set these before begin().
 extern void (*onOpenTimer)();
 extern void (*onOpenUnits)();
+extern void (*onOpenRecipes)();
 extern void (*onOpenSettings)();
 extern void (*onHome)();
 extern void (*onTestSound)();
@@ -44,6 +50,11 @@ void bindSettings(int (*get)(const char *key), void (*set)(const char *key, int 
 void settingChanged(const char *key, int value);
 // One level up in the units. false = it is at the top already.
 bool unitsBack();
+void showRecipes();  // from the list
+// From a recipe back to the list. false = the list is shown already.
+bool recipesBack();
+// The portal saved or deleted recipe id: a list or that recipe on screen is built again.
+void recipesChanged(int id);
 // About ten times a second: refreshes the visible screen and opens the alarm.
 void update(const Status &status);
 

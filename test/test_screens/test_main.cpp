@@ -7,8 +7,10 @@
 #include <unity.h>
 
 #include <initializer_list>
+#include <string>
 
 #include "Screens.h"
+#include "ui.h"  // the editor's fonts and subjects
 
 void setUp() {}
 void tearDown() {}
@@ -223,7 +225,7 @@ static void drag(int from, int to) {
 
 static void test_units_lead_to_the_values() {
   home();
-  save("10-launcher-two-apps");
+  save("10-launcher");
   // Charging: a bolt on the left of the percentage.
   TEST_ASSERT_TRUE(visible("82%"));
   TEST_ASSERT_FALSE(visible(LV_SYMBOL_CHARGE));
@@ -234,7 +236,7 @@ static void test_units_lead_to_the_values() {
   status.charging = false;
   run(200);
 
-  tap(205, 336);  // the Units tile
+  tap(112, 336);  // the Units tile, left under the Timer
   TEST_ASSERT_TRUE(visible("Units") && visible("Cups & Spoons") && visible("INGREDIENTS"));
   save("11-units");
   open("Cups & Spoons");
@@ -286,9 +288,114 @@ static void test_units_scrolling() {
   TEST_ASSERT_FALSE(visible("Cups & Spoons"));
   home();
   TEST_ASSERT_TRUE(visible("Timer"));
-  tap(205, 336);
+  tap(112, 336);
   TEST_ASSERT_TRUE(visible("Cups & Spoons"));  // a new visit starts at the top
   back();  // at the top, back leads to the launcher
+  TEST_ASSERT_TRUE(visible("Timer"));
+}
+
+// The recipes as RecipeStore.cpp keeps them on the flash: the stored text by id.
+static std::string flash[5];
+static bool readFlash(int id, char *buf, size_t size) {
+  if (id < 1 || id >= 5 || flash[id].empty()) return false;
+  snprintf(buf, size, "%s", flash[id].c_str());
+  return true;
+}
+// What RecipeStore.cpp does when the portal saves or deletes one.
+static void portalSaves(int id, const std::string &text) {
+  flash[id] = text;
+  Screens::recipes.put(id, text.substr(0, text.find('\n')).c_str());
+  Screens::recipesChanged(id);
+}
+static void portalDeletes(int id) {
+  flash[id].clear();
+  Screens::recipes.remove(id);
+  Screens::recipesChanged(id);
+}
+
+// The fonts of the recipes have every Turkish letter the Recipes page lets through
+// (src/recipes.html). A missing glyph draws as a box, which no label text shows.
+static void test_fonts_have_the_turkish_letters() {
+  const char *const NAMES[] = {"font_ios_body", "font_ios_detail", "font_ios_title"};
+  const lv_font_t *const FONTS[] = {font_ios_body, font_ios_detail, font_ios_title};
+  for (int f = 0; f < 3; ++f) {
+    for (const uint32_t letter : {0xE7, 0xC7, 0x11F, 0x11E, 0x131, 0x130, 0xF6, 0xD6, 0x15F, 0x15E, 0xFC, 0xDC}) {
+      lv_font_glyph_dsc_t glyph;
+      char what[48];
+      snprintf(what, sizeof(what), "%s lacks U+%04X", NAMES[f], (unsigned)letter);
+      TEST_ASSERT_TRUE_MESSAGE(lv_font_get_glyph_dsc(FONTS[f], &glyph, letter, 0), what);
+    }
+  }
+}
+
+static void test_recipes() {
+  home();
+  tap(298, 336);  // the Recipes tile, right under the Timer
+  TEST_ASSERT_TRUE(visible("Recipes") && visible("No recipes yet"));
+  TEST_ASSERT_TRUE(visible("Add one from a phone or computer on the same WiFi: open 192.168.1.23/app/ in the browser."));
+  save("40-recipes-empty");
+
+  portalSaves(1, "Mercimek çorbası\n1 su bardağı\tkırmızı mercimek\n1 adet\tkuru soğan\n1\thavuç\n1 yemek kaşığı\tun\n"
+                 "1 yemek kaşığı\tdomates salçası\n3 yemek kaşığı\tzeytinyağı\n6 su bardağı\tsıcak su\n1 çay kaşığı\ttuz\n"
+                 "1 çay kaşığı\tkimyon\n\tPul biber\nYarım\tlimonun suyu");
+  portalSaves(2, "Banana bread\n3\tripe bananas\n75 g\tbutter, melted\n150 g\tlight brown sugar\n1\tegg, beaten\n"
+                 "1 tsp\tvanilla extract\nA pinch\tsalt\n1 1/2 cups\tplain flour");
+  portalSaves(3, "Zeytinyağlı taze fasulye, annemin\n500 g\ttaze fasulye\n2 silme yemek kaşığı\tun");
+  run(200);  // the portal's changes show without a touch
+  TEST_ASSERT_TRUE(visible("Banana bread") && visible("Mercimek çorbası"));
+  TEST_ASSERT_FALSE(visible("No recipes yet"));
+  save("41-recipes-list");
+
+  open("Mercimek çorbası");
+  TEST_ASSERT_EQUAL_STRING("Mercimek çorbası", lv_subject_get_string(subject_units_title));  // shown cut: "Mercimek çorb..."
+  TEST_ASSERT_TRUE(visible("kırmızı mercimek") && visible("1 su bardağı"));
+  save("42-recipe");
+  drag(450, 130);
+  drag(450, 130);
+  TEST_ASSERT_TRUE(visible("limonun suyu") && visible("Pul biber"));
+  save("43-recipe-end");
+  portalSaves(1, "Mercimek çorbası\n2 su bardağı\tkırmızı mercimek");  // edited while open: shown at once
+  run(200);
+  TEST_ASSERT_TRUE(visible("2 su bardağı"));
+
+  TEST_ASSERT_TRUE(Screens::recipesBack());  // BOOT
+  run(200);
+  TEST_ASSERT_TRUE(visible("Banana bread"));
+  TEST_ASSERT_FALSE(Screens::recipesBack());  // the app framework takes over
+
+  open("Banana bread");
+  TEST_ASSERT_TRUE(visible("ripe bananas") && visible("75 g"));
+  portalDeletes(2);  // deleted while open: back to the list
+  run(200);
+  TEST_ASSERT_TRUE(visible("Mercimek çorbası"));
+  TEST_ASSERT_FALSE(visible("Banana bread"));
+
+  // The largest recipe the portal takes: 40 ingredients that wrap.
+  std::string big = "Fındıklı kurabiye";
+  for (int i = 1; i <= Recipes::MAX_LINES; ++i) {
+    big += "\n" + std::to_string(i) + " yemek kaşığı\tince çekilmiş fındık içi, kavrulmuş " + std::to_string(i);
+  }
+  portalSaves(4, big);
+  run(200);
+  open("Fındıklı kurabiye");
+  TEST_ASSERT_TRUE(visible("1 yemek kaşığı"));
+  save("44-recipe-long");
+  back();  // the chevron: to the list
+  TEST_ASSERT_TRUE(visible("Fındıklı kurabiye"));
+
+  // A full device: 40 names, the last ones reached by scrolling. They stay for
+  // test_no_memory_is_lost, which builds this list again and again.
+  for (int id = 10; Screens::recipes.count < Recipes::MAX; ++id) {
+    char name[16];
+    snprintf(name, sizeof(name), "Recipe %d", id);
+    Screens::recipes.put(id, name);
+  }
+  Screens::recipesChanged(0);
+  run(200);
+  for (int i = 0; i < 10; ++i) drag(450, 130);
+  TEST_ASSERT_TRUE(visible("Recipe 46"));
+  save("45-recipes-full");
+  back();  // on the list: to the launcher
   TEST_ASSERT_TRUE(visible("Timer"));
 }
 
@@ -427,7 +534,8 @@ static void test_all_numerals() {
   }
 }
 
-// The launcher and the timer screen are rebuilt on every visit of an always-on device.
+// Every screen is rebuilt on every visit of an always-on device. The recipes are
+// the full list of 40 from test_recipes; the peak also includes its 40-ingredient recipe.
 static void test_no_memory_is_lost() {
   Screens::timers[0].reset();
   lv_mem_monitor_t before, after;
@@ -438,6 +546,8 @@ static void test_no_memory_is_lost() {
     Screens::showTimer();
     run(100);
     Screens::showUnits();
+    run(100);
+    Screens::showRecipes();
     run(100);
     Screens::showSettings();
     run(100);
@@ -484,6 +594,8 @@ int main(int, char **) {
   status.firmware = "0.5.0";
   Screens::onOpenTimer = []() { lv_async_call([](void *) { Screens::showTimer(); }, nullptr); };
   Screens::onOpenUnits = []() { lv_async_call([](void *) { Screens::showUnits(); }, nullptr); };
+  Screens::onOpenRecipes = []() { lv_async_call([](void *) { Screens::showRecipes(); }, nullptr); };
+  Screens::loadRecipe = readFlash;
   Screens::onHome = []() { lv_async_call([](void *) { Screens::showLauncher(); }, nullptr); };
   Screens::onOpenSettings = []() { lv_async_call([](void *) { Screens::showSettings(); }, nullptr); };
   Screens::begin();
@@ -498,6 +610,8 @@ int main(int, char **) {
   RUN_TEST(test_both_over_need_a_touch_each);
   RUN_TEST(test_units_lead_to_the_values);
   RUN_TEST(test_units_scrolling);
+  RUN_TEST(test_fonts_have_the_turkish_letters);
+  RUN_TEST(test_recipes);
   RUN_TEST(test_idle_clock);
   RUN_TEST(test_settings);
   RUN_TEST(test_all_numerals);

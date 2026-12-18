@@ -1,4 +1,4 @@
-<!-- The launcher: one tile per app under the top bar. The firmware handles the taps (ui_open_timer, ui_open_units, ui_open_settings) -->
+<!-- The launcher: Timer large under the top bar, Units and Recipes side by side below it. The firmware handles the taps (ui_open_timer, ui_open_units, ui_open_recipes, ui_open_settings) -->
 <screen>
 	<view scrollable="false">
 		<style name="style_screen" />
@@ -40,25 +40,53 @@
 			</lv_obj>
 		</lv_obj>
 
+		<!-- Units and Recipes side by side under the Timer: icon over name -->
 		<lv_obj
 			name="units_tile"
-			width="360"
-			flex_flow="row"
+			x="25"
+			y="256"
+			width="174"
+			height="160"
+			flex_flow="column"
 			scrollable="false"
+			style_flex_main_place="center"
 			style_flex_cross_place="center"
 			style_flex_track_place="center"
 			style_bg_color="{color_sage}"
 			style_bg_color-pressed="{color_sage_pressed}"
 			style_text_color="{color_black}"
-			style_radius="80"
-			height="160"
-			x="25"
-			y="256"
+			style_radius="40"
+			style_pad_left="0"
+			style_pad_row="10"
 		>
 			<style name="style_tile" />
 			<event_cb callback="ui_open_units" />
 			<cup_icon />
-			<lv_label text="Units" style_text_font="font_title" />
+			<lv_label text="Units" style_text_font="font_value" />
+		</lv_obj>
+
+		<lv_obj
+			name="recipes_tile"
+			x="211"
+			y="256"
+			width="174"
+			height="160"
+			flex_flow="column"
+			scrollable="false"
+			style_flex_main_place="center"
+			style_flex_cross_place="center"
+			style_flex_track_place="center"
+			style_bg_color="{color_wine}"
+			style_bg_color-pressed="{color_wine_pressed}"
+			style_text_color="{color_sand}"
+			style_radius="40"
+			style_pad_left="0"
+			style_pad_row="10"
+		>
+			<style name="style_tile" />
+			<event_cb callback="ui_open_recipes" />
+			<recipe_icon />
+			<lv_label text="Recipes" style_text_font="font_value" />
 		</lv_obj>
 
 		<!-- Settings: used rarely, so a small round button where the round corners leave room -->

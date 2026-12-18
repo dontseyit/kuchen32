@@ -87,6 +87,7 @@ lv_obj_t * units_create(void)
         lv_obj_t * lv_label_1 = lv_label_create(lv_obj_1);
         lv_obj_set_align(lv_label_1, LV_ALIGN_CENTER);
         lv_obj_set_width(lv_label_1, 272);
+        lv_obj_set_height(lv_label_1, 44);
         lv_subject_add_observer_obj(subject_units_title, units_lv_label_1_text_binding_cb, lv_label_1, NULL);
         lv_label_set_long_mode(lv_label_1, LV_LABEL_LONG_MODE_DOTS);
         lv_obj_set_style_text_align(lv_label_1, LV_TEXT_ALIGN_CENTER, 0);
@@ -108,45 +109,6 @@ lv_obj_t * units_create(void)
         lv_obj_set_style_pad_row(list, 0, 0);
         lv_obj_set_style_flex_cross_place(list, LV_FLEX_ALIGN_CENTER, 0);
         lv_obj_set_style_flex_track_place(list, LV_FLEX_ALIGN_CENTER, 0);
-        lv_obj_t * lv_obj_2 = lv_obj_create(list);
-        lv_obj_set_scrollable(lv_obj_2, false);
-        lv_obj_set_clickable(lv_obj_2, false);
-        lv_obj_set_flex_flow(lv_obj_2, LV_FLEX_FLOW_COLUMN);
-        lv_obj_set_style_margin_top(lv_obj_2, 16, 0);
-        lv_obj_add_style(lv_obj_2, &style_ios_card, 0);
-        info_row_create(lv_obj_2, "Cups & Spoons", "", false, true);
-
-        lv_obj_t * lv_label_2 = lv_label_create(list);
-        lv_label_set_text(lv_label_2, "INGREDIENTS");
-        lv_obj_add_style(lv_label_2, &style_ios_header, 0);
-
-        lv_obj_t * lv_obj_3 = lv_obj_create(list);
-        lv_obj_set_scrollable(lv_obj_3, false);
-        lv_obj_set_clickable(lv_obj_3, false);
-        lv_obj_set_flex_flow(lv_obj_3, LV_FLEX_FLOW_COLUMN);
-        lv_obj_add_style(lv_obj_3, &style_ios_card, 0);
-        info_row_create(lv_obj_3, "Flour & Starch", "", true, true);
-
-        info_row_create(lv_obj_3, "Sugar & Sweet", "", true, true);
-
-        info_row_create(lv_obj_3, "Baking & Salt", "", false, true);
-
-        lv_obj_t * lv_label_3 = lv_label_create(list);
-        lv_label_set_text(lv_label_3, "HONEY");
-        lv_obj_add_style(lv_label_3, &style_ios_header, 0);
-
-        lv_obj_t * lv_obj_4 = lv_obj_create(list);
-        lv_obj_set_scrollable(lv_obj_4, false);
-        lv_obj_set_clickable(lv_obj_4, false);
-        lv_obj_set_flex_flow(lv_obj_4, LV_FLEX_FLOW_COLUMN);
-        lv_obj_add_style(lv_obj_4, &style_ios_card, 0);
-        info_row_create(lv_obj_4, "1 cup", "360 g", true, false);
-
-        info_row_create(lv_obj_4, "1 tbsp", "22 g", false, false);
-
-        lv_obj_t * lv_label_4 = lv_label_create(list);
-        lv_label_set_text(lv_label_4, "Level cups and spoons. 1 cup = 250 ml, 1 tbsp = 15 ml, 1 tsp = 5 ml.");
-        lv_obj_add_style(lv_label_4, &style_ios_footer, 0);
 
         the_root = lv_obj_0;
     }

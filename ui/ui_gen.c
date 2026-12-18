@@ -281,12 +281,12 @@ void ui_init_gen(const char * asset_path)
     static char subject_clock_prev_buf[UI_SUBJECT_STRING_LENGTH];
     subject_clock = lv_subject_create(LV_SUBJECT_TYPE_STRING);
     lv_subject_set_string_buffer_static(subject_clock, subject_clock_buf, subject_clock_prev_buf, UI_SUBJECT_STRING_LENGTH);
-    lv_subject_set_string(subject_clock, "14:32");
+    lv_subject_set_string(subject_clock, "--:--");
     static char subject_battery_buf[UI_SUBJECT_STRING_LENGTH];
     static char subject_battery_prev_buf[UI_SUBJECT_STRING_LENGTH];
     subject_battery = lv_subject_create(LV_SUBJECT_TYPE_STRING);
     lv_subject_set_string_buffer_static(subject_battery, subject_battery_buf, subject_battery_prev_buf, UI_SUBJECT_STRING_LENGTH);
-    lv_subject_set_string(subject_battery, "82%");
+    lv_subject_set_string(subject_battery, "");
     subject_charging = lv_subject_create(LV_SUBJECT_TYPE_INT);
     lv_subject_set_min_value_int(subject_charging, 0);
     lv_subject_set_max_value_int(subject_charging, 1);
@@ -294,37 +294,37 @@ void ui_init_gen(const char * asset_path)
     subject_wifi_connected = lv_subject_create(LV_SUBJECT_TYPE_INT);
     lv_subject_set_min_value_int(subject_wifi_connected, 0);
     lv_subject_set_max_value_int(subject_wifi_connected, 1);
-    lv_subject_set_int(subject_wifi_connected, 1);
+    lv_subject_set_int(subject_wifi_connected, 0);
     static char subject_wifi_network_buf[UI_SUBJECT_STRING_LENGTH];
     static char subject_wifi_network_prev_buf[UI_SUBJECT_STRING_LENGTH];
     subject_wifi_network = lv_subject_create(LV_SUBJECT_TYPE_STRING);
     lv_subject_set_string_buffer_static(subject_wifi_network, subject_wifi_network_buf, subject_wifi_network_prev_buf, UI_SUBJECT_STRING_LENGTH);
-    lv_subject_set_string(subject_wifi_network, "HomeNet");
+    lv_subject_set_string(subject_wifi_network, "");
     static char subject_wifi_address_buf[UI_SUBJECT_STRING_LENGTH];
     static char subject_wifi_address_prev_buf[UI_SUBJECT_STRING_LENGTH];
     subject_wifi_address = lv_subject_create(LV_SUBJECT_TYPE_STRING);
     lv_subject_set_string_buffer_static(subject_wifi_address, subject_wifi_address_buf, subject_wifi_address_prev_buf, UI_SUBJECT_STRING_LENGTH);
-    lv_subject_set_string(subject_wifi_address, "192.168.1.23");
+    lv_subject_set_string(subject_wifi_address, "");
     static char subject_battery_details_buf[UI_SUBJECT_STRING_LENGTH];
     static char subject_battery_details_prev_buf[UI_SUBJECT_STRING_LENGTH];
     subject_battery_details = lv_subject_create(LV_SUBJECT_TYPE_STRING);
     lv_subject_set_string_buffer_static(subject_battery_details, subject_battery_details_buf, subject_battery_details_prev_buf, UI_SUBJECT_STRING_LENGTH);
-    lv_subject_set_string(subject_battery_details, "82 %, charging");
+    lv_subject_set_string(subject_battery_details, "");
     static char subject_battery_voltage_buf[UI_SUBJECT_STRING_LENGTH];
     static char subject_battery_voltage_prev_buf[UI_SUBJECT_STRING_LENGTH];
     subject_battery_voltage = lv_subject_create(LV_SUBJECT_TYPE_STRING);
     lv_subject_set_string_buffer_static(subject_battery_voltage, subject_battery_voltage_buf, subject_battery_voltage_prev_buf, UI_SUBJECT_STRING_LENGTH);
-    lv_subject_set_string(subject_battery_voltage, "4.01 V");
+    lv_subject_set_string(subject_battery_voltage, "");
     static char subject_firmware_buf[UI_SUBJECT_STRING_LENGTH];
     static char subject_firmware_prev_buf[UI_SUBJECT_STRING_LENGTH];
     subject_firmware = lv_subject_create(LV_SUBJECT_TYPE_STRING);
     lv_subject_set_string_buffer_static(subject_firmware, subject_firmware_buf, subject_firmware_prev_buf, UI_SUBJECT_STRING_LENGTH);
-    lv_subject_set_string(subject_firmware, "0.5.0");
+    lv_subject_set_string(subject_firmware, "");
     static char subject_uptime_buf[UI_SUBJECT_STRING_LENGTH];
     static char subject_uptime_prev_buf[UI_SUBJECT_STRING_LENGTH];
     subject_uptime = lv_subject_create(LV_SUBJECT_TYPE_STRING);
     lv_subject_set_string_buffer_static(subject_uptime, subject_uptime_buf, subject_uptime_prev_buf, UI_SUBJECT_STRING_LENGTH);
-    lv_subject_set_string(subject_uptime, "3 h 12 min");
+    lv_subject_set_string(subject_uptime, "");
     subject_timers_running = lv_subject_create(LV_SUBJECT_TYPE_INT);
     lv_subject_set_min_value_int(subject_timers_running, 0);
     lv_subject_set_max_value_int(subject_timers_running, 2);
@@ -356,7 +356,7 @@ void ui_init_gen(const char * asset_path)
     static char subject_timer_times_prev_buf[UI_SUBJECT_STRING_LENGTH];
     subject_timer_times = lv_subject_create(LV_SUBJECT_TYPE_STRING);
     lv_subject_set_string_buffer_static(subject_timer_times, subject_timer_times_buf, subject_timer_times_prev_buf, UI_SUBJECT_STRING_LENGTH);
-    lv_subject_set_string(subject_timer_times, "05:12");
+    lv_subject_set_string(subject_timer_times, "");
     subject_volume = lv_subject_create(LV_SUBJECT_TYPE_INT);
     lv_subject_set_min_value_int(subject_volume, 0);
     lv_subject_set_max_value_int(subject_volume, 100);
@@ -439,6 +439,7 @@ void ui_init_gen(const char * asset_path)
     /* Register callbacks */
     lv_xml_register_event_cb(NULL, "ui_open_timer", ui_open_timer);
     lv_xml_register_event_cb(NULL, "ui_open_units", ui_open_units);
+    lv_xml_register_event_cb(NULL, "ui_open_recipes", ui_open_recipes);
     lv_xml_register_event_cb(NULL, "ui_open_settings", ui_open_settings);
     lv_xml_register_event_cb(NULL, "ui_go_home", ui_go_home);
     lv_xml_register_event_cb(NULL, "ui_test_sound", ui_test_sound);
@@ -488,6 +489,11 @@ void __attribute__((weak)) ui_open_units(lv_event_t * e)
 {
     LV_UNUSED(e);
     LV_LOG("ui_open_units was called\n");
+}
+void __attribute__((weak)) ui_open_recipes(lv_event_t * e)
+{
+    LV_UNUSED(e);
+    LV_LOG("ui_open_recipes was called\n");
 }
 void __attribute__((weak)) ui_open_settings(lv_event_t * e)
 {

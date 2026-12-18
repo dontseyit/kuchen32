@@ -30,14 +30,14 @@ static void timer_add_10_min_hidden_binding_cb(lv_observer_t * observer, lv_subj
 static void timer_add_5_min_hidden_binding_cb(lv_observer_t * observer, lv_subject_t * subject);
 static void timer_add_1_min_hidden_binding_cb(lv_observer_t * observer, lv_subject_t * subject);
 static void timer_add_30_sec_hidden_binding_cb(lv_observer_t * observer, lv_subject_t * subject);
+static void timer_lv_label_8_text_binding_cb(lv_observer_t * observer, lv_subject_t * subject);
 static void timer_lv_label_9_text_binding_cb(lv_observer_t * observer, lv_subject_t * subject);
-static void timer_lv_label_10_text_binding_cb(lv_observer_t * observer, lv_subject_t * subject);
 static void timer_reset_hidden_binding_cb(lv_observer_t * observer, lv_subject_t * subject);
 static void timer_start_pause_hidden_binding_cb(lv_observer_t * observer, lv_subject_t * subject);
+static void timer_lv_label_11_hidden_binding_cb(lv_observer_t * observer, lv_subject_t * subject);
 static void timer_lv_label_12_hidden_binding_cb(lv_observer_t * observer, lv_subject_t * subject);
 static void timer_lv_label_13_hidden_binding_cb(lv_observer_t * observer, lv_subject_t * subject);
 static void timer_lv_label_14_hidden_binding_cb(lv_observer_t * observer, lv_subject_t * subject);
-static void timer_lv_label_15_hidden_binding_cb(lv_observer_t * observer, lv_subject_t * subject);
 
 /**********************
  *   GLOBAL FUNCTIONS
@@ -216,10 +216,6 @@ lv_obj_t * timer_create(void)
         lv_obj_set_style_border_width(digits, 0, 0);
         lv_obj_set_style_pad_all(digits, 0, 0);
         lv_obj_set_style_text_color(digits, COLOR_SAND, 0);
-        lv_obj_t * lv_label_8 = lv_label_create(digits);
-        lv_obj_set_align(lv_label_8, LV_ALIGN_CENTER);
-        lv_label_set_text(lv_label_8, "05:30");
-        lv_obj_set_style_text_font(lv_label_8, font_title, 0);
 
         lv_obj_t * other_timer = lv_obj_create(lv_obj_0);
         lv_obj_set_name(other_timer, "other_timer");
@@ -251,15 +247,15 @@ lv_obj_t * timer_create(void)
         lv_obj_set_style_bg_opa(lv_obj_1, (255 * 100 / 100), 0);
         lv_obj_set_style_border_width(lv_obj_1, 0, 0);
         lv_obj_set_style_pad_all(lv_obj_1, 0, 0);
-        lv_obj_t * lv_label_9 = lv_label_create(lv_obj_1);
-        lv_obj_set_align(lv_label_9, LV_ALIGN_CENTER);
-        lv_subject_add_observer_obj(subject_timer_other_number, timer_lv_label_9_text_binding_cb, lv_label_9, NULL);
-        lv_obj_set_style_text_font(lv_label_9, font_small, 0);
-        lv_obj_set_style_text_color(lv_label_9, COLOR_PLUM, 0);
+        lv_obj_t * lv_label_8 = lv_label_create(lv_obj_1);
+        lv_obj_set_align(lv_label_8, LV_ALIGN_CENTER);
+        lv_subject_add_observer_obj(subject_timer_other_number, timer_lv_label_8_text_binding_cb, lv_label_8, NULL);
+        lv_obj_set_style_text_font(lv_label_8, font_small, 0);
+        lv_obj_set_style_text_color(lv_label_8, COLOR_PLUM, 0);
 
-        lv_obj_t * lv_label_10 = lv_label_create(other_timer);
-        lv_subject_add_observer_obj(subject_timer_other_time, timer_lv_label_10_text_binding_cb, lv_label_10, NULL);
-        lv_obj_set_width(lv_label_10, 86);
+        lv_obj_t * lv_label_9 = lv_label_create(other_timer);
+        lv_subject_add_observer_obj(subject_timer_other_time, timer_lv_label_9_text_binding_cb, lv_label_9, NULL);
+        lv_obj_set_width(lv_label_9, 86);
 
         lv_obj_t * reset = lv_obj_create(lv_obj_0);
         lv_obj_set_name(reset, "reset");
@@ -276,9 +272,9 @@ lv_obj_t * timer_create(void)
         lv_obj_set_style_text_color(reset, COLOR_SAND, 0);
         lv_obj_set_width(reset, 110);
         lv_obj_add_event_cb(reset, ui_timer_reset, LV_EVENT_CLICKED, NULL);
-        lv_obj_t * lv_label_11 = lv_label_create(reset);
-        lv_obj_set_align(lv_label_11, LV_ALIGN_CENTER);
-        lv_label_set_text(lv_label_11, "");
+        lv_obj_t * lv_label_10 = lv_label_create(reset);
+        lv_obj_set_align(lv_label_10, LV_ALIGN_CENTER);
+        lv_label_set_text(lv_label_10, "");
 
         lv_obj_t * start_pause = lv_obj_create(lv_obj_0);
         lv_obj_set_name(start_pause, "start_pause");
@@ -301,23 +297,23 @@ lv_obj_t * timer_create(void)
         lv_obj_set_style_text_color(start_pause, COLOR_BLACK, 0);
         lv_obj_set_style_radius(start_pause, 36, 0);
         lv_obj_add_event_cb(start_pause, ui_timer_toggle, LV_EVENT_CLICKED, NULL);
+        lv_obj_t * lv_label_11 = lv_label_create(start_pause);
+        lv_label_set_text(lv_label_11, "");
+        lv_subject_add_observer_obj(subject_timer_running, timer_lv_label_11_hidden_binding_cb, lv_label_11, NULL);
+
         lv_obj_t * lv_label_12 = lv_label_create(start_pause);
-        lv_label_set_text(lv_label_12, "");
+        lv_label_set_text(lv_label_12, "");
         lv_subject_add_observer_obj(subject_timer_running, timer_lv_label_12_hidden_binding_cb, lv_label_12, NULL);
 
         lv_obj_t * lv_label_13 = lv_label_create(start_pause);
-        lv_label_set_text(lv_label_13, "");
+        lv_label_set_text(lv_label_13, "Start");
         lv_subject_add_observer_obj(subject_timer_running, timer_lv_label_13_hidden_binding_cb, lv_label_13, NULL);
+        lv_obj_set_style_text_font(lv_label_13, font_value, 0);
 
         lv_obj_t * lv_label_14 = lv_label_create(start_pause);
-        lv_label_set_text(lv_label_14, "Start");
+        lv_label_set_text(lv_label_14, "Pause");
         lv_subject_add_observer_obj(subject_timer_running, timer_lv_label_14_hidden_binding_cb, lv_label_14, NULL);
         lv_obj_set_style_text_font(lv_label_14, font_value, 0);
-
-        lv_obj_t * lv_label_15 = lv_label_create(start_pause);
-        lv_label_set_text(lv_label_15, "Pause");
-        lv_subject_add_observer_obj(subject_timer_running, timer_lv_label_15_hidden_binding_cb, lv_label_15, NULL);
-        lv_obj_set_style_text_font(lv_label_15, font_value, 0);
 
         the_root = lv_obj_0;
     }
@@ -360,14 +356,14 @@ static void timer_add_30_sec_hidden_binding_cb(lv_observer_t * observer, lv_subj
     lv_obj_set_hidden(obj, lv_subject_get_int(subject_timer_running) == 1);
 }
 
-static void timer_lv_label_9_text_binding_cb(lv_observer_t * observer, lv_subject_t * subject)
+static void timer_lv_label_8_text_binding_cb(lv_observer_t * observer, lv_subject_t * subject)
 {
     LV_UNUSED(subject);
     lv_obj_t * obj = lv_observer_get_target_obj(observer);
     lv_label_set_text(obj, lv_subject_get_string(subject_timer_other_number));
 }
 
-static void timer_lv_label_10_text_binding_cb(lv_observer_t * observer, lv_subject_t * subject)
+static void timer_lv_label_9_text_binding_cb(lv_observer_t * observer, lv_subject_t * subject)
 {
     LV_UNUSED(subject);
     lv_obj_t * obj = lv_observer_get_target_obj(observer);
@@ -388,28 +384,28 @@ static void timer_start_pause_hidden_binding_cb(lv_observer_t * observer, lv_sub
     lv_obj_set_hidden(obj, lv_subject_get_int(subject_timer_empty) == 1);
 }
 
-static void timer_lv_label_12_hidden_binding_cb(lv_observer_t * observer, lv_subject_t * subject)
+static void timer_lv_label_11_hidden_binding_cb(lv_observer_t * observer, lv_subject_t * subject)
 {
     LV_UNUSED(subject);
     lv_obj_t * obj = lv_observer_get_target_obj(observer);
     lv_obj_set_hidden(obj, lv_subject_get_int(subject_timer_running) == 1);
 }
 
-static void timer_lv_label_13_hidden_binding_cb(lv_observer_t * observer, lv_subject_t * subject)
+static void timer_lv_label_12_hidden_binding_cb(lv_observer_t * observer, lv_subject_t * subject)
 {
     LV_UNUSED(subject);
     lv_obj_t * obj = lv_observer_get_target_obj(observer);
     lv_obj_set_hidden(obj, lv_subject_get_int(subject_timer_running) == 0);
 }
 
-static void timer_lv_label_14_hidden_binding_cb(lv_observer_t * observer, lv_subject_t * subject)
+static void timer_lv_label_13_hidden_binding_cb(lv_observer_t * observer, lv_subject_t * subject)
 {
     LV_UNUSED(subject);
     lv_obj_t * obj = lv_observer_get_target_obj(observer);
     lv_obj_set_hidden(obj, lv_subject_get_int(subject_timer_running) == 1);
 }
 
-static void timer_lv_label_15_hidden_binding_cb(lv_observer_t * observer, lv_subject_t * subject)
+static void timer_lv_label_14_hidden_binding_cb(lv_observer_t * observer, lv_subject_t * subject)
 {
     LV_UNUSED(subject);
     lv_obj_t * obj = lv_observer_get_target_obj(observer);

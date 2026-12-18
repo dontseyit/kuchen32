@@ -75,7 +75,7 @@ bool ui_check_target(uint32_t target);
  */
 #define COLOR_PLUM (lv_color_hex(0x392B35))
 /**
- * Reset
+ * Reset, the Recipes tile
  */
 #define COLOR_WINE (lv_color_hex(0x713F52))
 /**
@@ -90,6 +90,10 @@ bool ui_check_target(uint32_t target);
  * The Units tile while pressed
  */
 #define COLOR_SAGE_PRESSED (lv_color_hex(0x7D8E8B))
+/**
+ * The Recipes tile while pressed
+ */
+#define COLOR_WINE_PRESSED (lv_color_hex(0x8C5C6E))
 /**
  * Corner radius of tiles and buttons
  */
@@ -115,9 +119,13 @@ bool ui_check_target(uint32_t target);
  */
 #define TILE_HEIGHT (213)
 /**
- * Icons on the launcher tiles
+ * The icon on the Timer tile
  */
 #define ICON_SIZE (116)
+/**
+ * Icons on the two small launcher tiles, Units and Recipes
+ */
+#define ICON_SMALL (72)
 /**
  * Height of a screen's title, which leads back
  */
@@ -271,6 +279,7 @@ extern lv_subject_t * subject_off_min;
 
 void ui_open_timer(lv_event_t * e);
 void ui_open_units(lv_event_t * e);
+void ui_open_recipes(lv_event_t * e);
 void ui_open_settings(lv_event_t * e);
 void ui_go_home(lv_event_t * e);
 void ui_test_sound(lv_event_t * e);
@@ -302,6 +311,9 @@ void ui_init_gen(const char * asset_path);
 #include "components/cup_icon/cup_icon_gen.h"
 #include "components/dial_icon/dial_icon_gen.h"
 #include "components/info_row/info_row_gen.h"
+#include "components/ingredient_row/ingredient_row_gen.h"
+#include "components/link_row/link_row_gen.h"
+#include "components/recipe_icon/recipe_icon_gen.h"
 #include "components/status_bar/status_bar_gen.h"
 #include "components/stepper/stepper_gen.h"
 #include "screens/launcher_gen.h"

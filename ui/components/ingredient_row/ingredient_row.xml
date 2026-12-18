@@ -1,0 +1,22 @@
+<!-- An ingredient of a recipe, in a card like Units' values: the ingredient on the left, wrapping when
+     long, the amount on the right in grey. The row grows with the text. No bindable props, so 40 of
+     them fit in LVGL's memory. -->
+<component>
+	<api>
+		<prop name="ingredient" type="string" default="" help="What it is. Wraps when long" />
+		<prop name="amount" type="string" default="" help="How much, as pasted. Empty when the line has none. Wraps past 176 px" />
+		<prop name="separator" type="bool" default="true" help="A line under the row: false for the last row of a card" />
+	</api>
+	<view extends="lv_obj" width="100%" height="content" scrollable="false" clickable="false" flex_flow="row"
+		style_min_height="72" style_pad_top="12" style_pad_bottom="12" style_pad_left="{ios_inset}" style_pad_right="{ios_inset}" style_pad_column="14"
+		style_flex_main_place="space_between" style_flex_cross_place="center" style_flex_track_place="center"
+		style_bg_opa="0" style_radius="0"
+		style_border_side="bottom" style_border_color="{color_ios_separator}" style_border_width="{separator ? 1 : 0}">
+		<lv_label flex_grow="1" text="{ingredient}" style_text_font="font_ios_body" style_text_color="{color_ios_label}" />
+		<lv_label text="{amount}" style_max_width="176" style_text_align="right"
+			style_text_font="font_ios_detail" style_text_color="{color_ios_secondary}" />
+	</view>
+	<previews>
+		<preview name="default" width="378" style_bg_color="0x1C1C1E" style_bg_opa="100%" />
+	</previews>
+</component>

@@ -1,6 +1,6 @@
-// The launcher, the timer, the units and the settings as apps of esp-base's framework. They only switch
-// screens (Screens.*). The service keeps the status bar fresh and rings the
-// alarm, whichever app is open.
+// The launcher, the timer, the units, the recipes and the settings as apps of esp-base's framework. They
+// only switch screens (Screens.*). The service keeps the status bar fresh and rings
+// the alarm, whichever app is open. The recipes' storage is RecipeStore.cpp.
 #include <EspBase.h>
 #include <esp_timer.h>
 #include <time.h>
@@ -35,6 +35,15 @@ class UnitsApp : public App {
 };
 REGISTER_APP(UnitsApp);
 
+class RecipesApp : public App {
+ public:
+  RecipesApp() : App({.id = "recipes", .name = "Recipes", .order = 25}) {}
+  void open(const String &) override { Screens::showRecipes(); }
+  // BOOT goes from a recipe to the list; unconsumed on the list, it closes the app.
+  bool input(const InputEvent &ev) override { return ev.type == InputEvent::Press && ev.code == InputCode::Back && Screens::recipesBack(); }
+};
+REGISTER_APP(RecipesApp);
+
 class SettingsApp : public App {
  public:
   SettingsApp() : App({.id = "settings", .name = "Settings", .order = 30}) {}
@@ -51,6 +60,7 @@ class StatusService : public App {
     static AppManager *apps = &manager();
     Screens::onOpenTimer = []() { apps->push("timer"); };
     Screens::onOpenUnits = []() { apps->push("units"); };
+    Screens::onOpenRecipes = []() { apps->push("recipes"); };
     Screens::onOpenSettings = []() { apps->push("settings"); };
     Screens::onHome = []() { apps->popToRoot(); };
     Screens::onTestSound = []() { Sound::test(); };

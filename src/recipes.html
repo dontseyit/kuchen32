@@ -1,0 +1,336 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Recipes - kuchen32</title>
+<!-- The portal's Recipes page, served from flash at /app/ (src/RecipeStore.cpp). No network:
+     system fonts, no libraries. The look is the device's: sand and plum, the screen in black. -->
+<style>
+:root { --sand: #D1BFB0; --field: #E8DED5; --plum: #392B35; --muted: #52434C; --wine: #713F52; --line: #A8968A; }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--sand); color: var(--plum); font: 17px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, system-ui, sans-serif; }
+main { max-width: 1120px; margin: 0 auto; padding: 40px 24px 72px; display: flex; flex-direction: column; gap: 48px; }
+header { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 16px; }
+h1 { margin: 0; font-size: 56px; line-height: 1; letter-spacing: -0.02em; }
+header p { margin: 10px 0 0; max-width: 52ch; }
+a { color: var(--plum); font-weight: 600; }
+a:hover { color: var(--wine); }
+:focus-visible { outline: 3px solid var(--plum); outline-offset: 2px; }
+.work { display: flex; flex-wrap: wrap; gap: 48px; align-items: flex-start; }
+form { flex: 999 1 420px; min-width: 0; display: flex; flex-direction: column; gap: 20px; }
+.field { display: flex; flex-direction: column; gap: 6px; }
+label { font-weight: 600; }
+input, textarea { font: inherit; color: inherit; background: var(--field); border: 2px solid var(--plum); border-radius: 10px; padding: 12px 14px; }
+input { font-size: 20px; }
+textarea { resize: vertical; }
+::placeholder { color: #6B5A63; }
+.hints { margin: 0; padding-left: 20px; color: var(--muted); font-size: 15px; display: flex; flex-direction: column; gap: 4px; }
+.actions { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
+button { font: inherit; font-weight: 600; min-height: 48px; border-radius: 10px; cursor: pointer; }
+.primary { padding: 0 28px; border: 0; background: var(--plum); color: var(--field); }
+.secondary { padding: 0 20px; border: 2px solid var(--plum); background: transparent; color: var(--plum); }
+.plain { padding: 0 12px; border: 0; background: transparent; color: var(--plum); text-decoration: underline; }
+.plain.delete { color: var(--wine); }
+#status { font-size: 15px; color: var(--muted); }
+#status.error { color: var(--wine); font-weight: 600; }
+aside { flex: 1 1 434px; display: flex; flex-direction: column; align-items: center; gap: 14px; }
+/* The preview: the panel is 410 x 502, Inter in place of the device's Inter. */
+.device { border: 12px solid var(--plum); border-radius: 58px; background: var(--plum); }
+.screen { width: 410px; height: 502px; border-radius: 46px; background: #000; overflow: hidden; display: flex; flex-direction: column; font-family: Inter, -apple-system, system-ui, sans-serif; }
+.bar { height: 56px; margin-top: 8px; padding: 0 56px; display: flex; align-items: center; font-size: 28px; font-weight: 500; color: var(--sand); flex-shrink: 0; }
+.nav { height: 62px; position: relative; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+.nav svg { position: absolute; left: 30px; }
+.nav span { max-width: 272px; font-size: 32px; font-weight: 600; color: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.list { flex: 1; overflow-y: auto; padding: 16px 16px 60px; scrollbar-width: none; }
+.card { background: #1C1C1E; border-radius: 20px; overflow: hidden; }
+.row { display: flex; justify-content: space-between; align-items: center; gap: 14px; min-height: 72px; padding: 10px 20px; border-bottom: 1px solid #38383A; line-height: 1.15; }
+.row:last-child { border-bottom: 0; }
+.row .name { min-width: 0; font-size: 30px; color: #fff; overflow-wrap: anywhere; }
+.row .amount { flex-shrink: 0; max-width: 176px; font-size: 26px; color: #98989F; text-align: right; }
+.nothing { margin: 24px 20px; font-size: 22px; color: #98989F; }
+#summary { margin: 0; font-size: 15px; color: var(--muted); text-align: center; }
+.saved-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 12px; border-bottom: 2px solid var(--plum); padding-bottom: 12px; }
+h2 { margin: 0; font-size: 28px; letter-spacing: -0.01em; }
+#saved { list-style: none; margin: 0; padding: 0; }
+#saved li { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; padding: 10px 0; border-bottom: 1px solid var(--line); }
+#saved .title { flex: 1 1 240px; min-width: 0; font-size: 20px; font-weight: 600; overflow-wrap: anywhere; }
+#saved button { min-height: 44px; }
+#saved .secondary { padding: 0 18px; }
+.empty { margin: 16px 0 0; color: var(--muted); }
+@media (max-width: 520px) {
+  main { padding-top: 28px; }
+  h1 { font-size: 44px; }
+  .device { zoom: 0.8; }
+}
+</style>
+</head>
+<body>
+<main>
+<header>
+  <div>
+    <h1>Recipes</h1>
+    <p>Ingredient lists to check while you cook. Paste one, see how kuchen32 shows it, then save it.</p>
+  </div>
+  <a href="/">Back to the console</a>
+</header>
+
+<div class="work">
+  <form id="form">
+    <div class="field">
+      <label for="name">Name</label>
+      <input id="name" maxlength="40" autocomplete="off" placeholder="Banana bread">
+    </div>
+    <div class="field">
+      <label for="text">Ingredients</label>
+      <textarea id="text" rows="13" spellcheck="false" placeholder="Paste the ingredients, one per line:&#10;&#10;250 g plain flour&#10;2 su bardağı süt&#10;1 tsp baking powder&#10;Salt and pepper"></textarea>
+    </div>
+    <ul class="hints">
+      <li>One ingredient per line, up to 40 lines.</li>
+      <li>Amount first, as in “250 g flour” or “2 su bardağı un”. kuchen32 shows it apart from the name.</li>
+      <li>A line without an amount stays as it is, like “Salt and pepper”.</li>
+      <li>Bullets, numbering and a heading such as “Ingredients” or “Malzemeler” are removed. ½ becomes 1/2.</li>
+    </ul>
+    <div class="actions">
+      <button class="primary" type="submit">Save recipe</button>
+      <button class="secondary" type="button" id="example">Use the example</button>
+      <button class="plain" type="button" id="clear">Clear</button>
+      <span id="status" role="status"></span>
+    </div>
+  </form>
+
+  <aside aria-label="Preview on kuchen32">
+    <div class="device">
+      <div class="screen">
+        <div class="bar" id="clock">--:--</div>
+        <div class="nav">
+          <svg aria-hidden="true" width="18" height="30" viewBox="0 0 18 30"><path d="M15 3 3 15l12 12" fill="none" stroke="#0A84FF" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          <span id="shown-name">New recipe</span>
+        </div>
+        <div class="list">
+          <div class="card" id="rows" hidden></div>
+          <p class="nothing" id="nothing">The ingredients you paste show up here, as kuchen32 will show them.</p>
+        </div>
+      </div>
+    </div>
+    <p id="summary">Nothing pasted yet.</p>
+  </aside>
+</div>
+
+<section aria-labelledby="saved-title">
+  <div class="saved-head">
+    <h2 id="saved-title">On kuchen32</h2>
+    <span id="count"></span>
+  </div>
+  <ul id="saved"></ul>
+  <p class="empty" id="none" hidden>No recipes on kuchen32 yet. Save one above.</p>
+</section>
+</main>
+
+<script id="parser">
+// Turns a pasted ingredient list into what kuchen32 stores. test/recipes_page.js checks it with node.
+const MAX_LINES = 40, MAX_BYTES = 4096, MAX_NAME = 40;  // as in src/Recipes.h
+const TURKISH = 'çÇğĞıİöÖşŞüÜ';  // the device fonts have these besides ASCII (ui/globals.xml)
+const FRACTIONS = {'½': '1/2', '⅓': '1/3', '⅔': '2/3', '¼': '1/4', '¾': '3/4', '⅛': '1/8', '⅜': '3/8', '⅝': '5/8', '⅞': '7/8'};
+const SWAP = {'‘': "'", '’': "'", '“': '"', '”': '"', '–': '-', '—': '-', '−': '-', '×': 'x', '⁄': '/'};
+const NUMBER = '\\d+\\s+\\d+/\\d+|\\d+/\\d+|\\d+(?:[.,]\\d+)?';
+const WORDS = 'yarım|çeyrek|bir|iki|İki|üç|dört|beş|half|a|an';
+const UNITS = ['su bardağı', 'çay bardağı', 'kahve fincanı', 'yemek kaşığı', 'tatlı kaşığı', 'çay kaşığı', 'kahve kaşığı',
+  'bardak', 'fincan', 'kaşık', 'gram', 'gr', 'g', 'kg', 'ml', 'lt', 'litre', 'l', 'dl', 'cl', 'adet', 'tutam', 'paket',
+  'diş', 'demet', 'dilim', 'avuç', 'kutu', 'kase', 'yaprak', 'damla', 'parça', 'y.k.', 't.k.', 'ç.k.', 's.b.', 'ç.b.',
+  'cups', 'cup', 'c', 'tablespoons', 'tablespoon', 'tbsp', 'tbs', 'teaspoons', 'teaspoon', 'tsp', 't', 'grams',
+  'kilograms', 'millilitres', 'milliliters', 'litres', 'liters', 'ounces', 'ounce', 'oz', 'pounds', 'pound', 'lbs', 'lb',
+  'pinches', 'pinch', 'dashes', 'dash', 'handfuls', 'handful', 'cloves', 'clove', 'cans', 'can', 'tins', 'tin',
+  'packets', 'packet', 'packs', 'pack', 'pieces', 'piece', 'slices', 'slice', 'sticks', 'stick', 'bunches', 'bunch',
+  'sprigs', 'sprig', 'sheets', 'sheet']
+  .sort((a, b) => b.length - a.length).map(u => u.replace(/\./g, '\\.')).join('|');
+// An amount (number, range or word), then perhaps a unit, then the name.
+const LINE = new RegExp('^((?:' + NUMBER + ')(?:\\s*-\\s*(?:' + NUMBER + '))?|(?:' + WORDS + ')(?![\\p{L}]))\\s*' +
+  '((?:(?:silme|tepeleme|heaped|level)\\s+)?(?:' + UNITS + ')(?![\\p{L}]))?\\.?\\s*(?:of\\s+)?(.+)$', 'iu');
+const UNIT_ONLY = new RegExp('^(?:' + UNITS + ')\\.?$', 'iu');
+
+// One line in characters the device can show: fractions spelled out, typographic
+// quotes and dashes made plain, accents dropped (é to e), anything else removed.
+function clean(s) {
+  s = s.normalize('NFC').replace(/\s+/g, ' ')
+    .replace(/(\d?)\s*([½⅓⅔¼¾⅛⅜⅝⅞])/g, (m, d, f) => (d ? d + ' ' : ' ') + FRACTIONS[f])
+    .replace(/[‘’“”–—−×⁄]/g, c => SWAP[c]);
+  let out = '';
+  for (const c of s) out += (c >= ' ' && c <= '~') || TURKISH.includes(c) ? c : c.normalize('NFD').replace(/[^ -~]/g, '');
+  return out.replace(/\s+/g, ' ').trim();
+}
+
+// [{amount, name}], amount '' where the line has none.
+function parse(text) {
+  const rows = [];
+  for (const raw of text.split('\n')) {
+    const s = clean(raw).replace(/^(?:[-*+]+\s*|\d+[.)]\s+)/, '').trim();
+    if (!s || /^(ingredients|malzemeler)\s*:?$/i.test(s)) continue;
+    const m = s.match(LINE);
+    // "a" and "an" only count before a unit. The name needs a letter and must be more
+    // than a unit, or a bare "250" or "250 g" would be split into nonsense.
+    const split = m && !(/^an?$/i.test(m[1]) && !m[2]) && /\p{L}/u.test(m[3]) && !UNIT_ONLY.test(m[3]);
+    rows.push(split ? {amount: (m[1] + (m[2] ? ' ' + m[2] : '')).replace(/\s+/g, ' '), name: m[3]} : {amount: '', name: s});
+  }
+  return rows;
+}
+
+// The form of src/Recipes.h: the name, then "amount<tab>name" per line.
+function stored(name, rows) {
+  return [name, ...rows.map(r => r.amount + '\t' + r.name)].join('\n');
+}
+
+// Back to what the text box shows.
+function editable(text) {
+  const [name, ...lines] = text.split('\n');
+  return {name, text: lines.filter(l => l).map(l => l.replace('\t', ' ').trim()).join('\n')};
+}
+</script>
+
+<script>
+const $ = id => document.getElementById(id);
+const form = $('form'), nameField = $('name'), textField = $('text'), statusLine = $('status');
+const EXAMPLE = {name: 'Banana bread', text: 'Ingredients\n3 ripe bananas\n75 g butter, melted\n150g light brown sugar\n1 egg, beaten\n1 tsp vanilla extract\n1 tsp bicarbonate of soda\nA pinch of salt\n1½ cups plain flour'};
+let recipes = [], max = 40, editing = 0;  // editing: id of the recipe in the form, 0 = a new one
+
+function element(tag, className, text) {
+  const e = document.createElement(tag);
+  if (className) e.className = className;
+  if (text !== undefined) e.textContent = text;
+  return e;
+}
+
+function say(text, error = false) {
+  statusLine.textContent = text;
+  statusLine.classList.toggle('error', error);
+}
+
+const ingredients = n => n + (n === 1 ? ' ingredient' : ' ingredients');
+
+// The preview follows every key stroke.
+function preview() {
+  const rows = parse(textField.value), shown = rows.slice(0, MAX_LINES);
+  $('shown-name').textContent = clean(nameField.value) || 'New recipe';
+  $('rows').replaceChildren(...shown.map(r => {
+    const row = element('div', 'row');
+    row.append(element('span', 'name', r.name));
+    if (r.amount) row.append(element('span', 'amount', r.amount));
+    return row;
+  }));
+  $('rows').hidden = shown.length === 0;
+  $('nothing').hidden = shown.length > 0;
+  const bare = shown.filter(r => !r.amount).length;
+  $('summary').textContent = rows.length === 0 ? 'Nothing pasted yet.'
+    : ingredients(rows.length) + (bare ? ', ' + bare + ' without an amount.' : '.')
+      + (rows.length > MAX_LINES ? ' kuchen32 keeps the first 40.' : '');
+  $('clock').textContent = new Date().toTimeString().slice(0, 5);
+}
+
+function showSaved() {
+  recipes.sort((a, b) => a.name.localeCompare(b.name, 'tr'));
+  $('saved').replaceChildren(...recipes.map(r => {
+    const item = element('li');
+    const edit = element('button', 'secondary', 'Edit'), remove = element('button', 'plain delete', 'Delete');
+    edit.type = remove.type = 'button';
+    edit.setAttribute('aria-label', 'Edit ' + r.name);
+    remove.setAttribute('aria-label', 'Delete ' + r.name);
+    edit.onclick = () => openRecipe(r);
+    remove.onclick = () => deleteRecipe(r);
+    item.append(element('span', 'title', r.name), edit, remove);
+    return item;
+  }));
+  $('none').hidden = recipes.length > 0;
+  $('count').textContent = recipes.length + ' of ' + max;
+}
+
+// fetch() that says what went wrong. Returns the response, or null.
+async function call(method, url, body) {
+  try {
+    const res = await fetch(url, body === undefined ? {method} : {method, headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)});
+    if (res.ok) return res;
+    let why = await res.text();
+    try { why = JSON.parse(why).error || why; } catch {}
+    say(res.status === 503 ? 'kuchen32 is busy. Try again in a moment.' : 'kuchen32 refused it: ' + why + '.', true);
+  } catch {
+    say('kuchen32 did not answer. Check that it is on and on the same WiFi.', true);
+  }
+  return null;
+}
+
+async function load(quiet) {
+  const res = quiet ? await fetch('/api/recipes').catch(() => null) : await call('GET', '/api/recipes');
+  if (!res || !res.ok) return;
+  ({recipes, max} = await res.json());
+  showSaved();
+}
+
+async function openRecipe(r) {
+  const res = await call('GET', '/api/recipes?id=' + r.id);
+  if (!res) return;
+  const {name, text} = editable(await res.text());
+  nameField.value = name;
+  textField.value = text;
+  editing = r.id;
+  preview();
+  say('Editing ' + name + '. Saving replaces it on kuchen32.');
+  form.scrollIntoView();
+  nameField.focus();
+}
+
+async function deleteRecipe(r) {
+  if (!confirm('Delete ' + r.name + ' from kuchen32?')) return;
+  if (!await call('DELETE', '/api/recipes?id=' + r.id)) return;
+  recipes = recipes.filter(x => x.id !== r.id);
+  if (editing === r.id) editing = 0;
+  showSaved();
+  say('Deleted ' + r.name + '.');
+}
+
+form.addEventListener('submit', async e => {
+  e.preventDefault();
+  const name = clean(nameField.value).slice(0, MAX_NAME), rows = parse(textField.value);
+  if (!name) return say('Give the recipe a name.', true);
+  if (rows.length === 0) return say('Paste at least one ingredient.', true);
+  if (rows.length > MAX_LINES) return say('kuchen32 keeps 40 ingredients at most. This list has ' + rows.length + '.', true);
+  const text = stored(name, rows);
+  if (new TextEncoder().encode(text).length > MAX_BYTES) return say('This list is too long for kuchen32. Shorten some lines.', true);
+  const twin = recipes.find(r => r.id !== editing && r.name.toLocaleLowerCase('tr') === name.toLocaleLowerCase('tr'));
+  if (twin) return say('There is already a recipe called ' + twin.name + '. Give this one another name, or edit that one.', true);
+  if (!editing && recipes.length >= max) return say('kuchen32 holds ' + max + ' recipes. Delete one first.', true);
+  const res = await call('POST', '/api/recipes', {id: editing, text});
+  if (!res) return;
+  const id = (await res.json()).id;
+  recipes = recipes.filter(r => r.id !== id).concat({id, name});
+  showSaved();
+  // An empty form: the next paste is a new recipe, never a change of this one. Edit brings it back.
+  form.reset();
+  editing = 0;
+  preview();
+  say('Saved. ' + name + ' is on kuchen32 now.');
+});
+
+nameField.addEventListener('input', preview);
+textField.addEventListener('input', preview);
+$('example').onclick = () => {
+  nameField.value = EXAMPLE.name;
+  textField.value = EXAMPLE.text;
+  editing = 0;
+  preview();
+  say('');
+};
+$('clear').onclick = () => {
+  form.reset();
+  editing = 0;
+  preview();
+  say('');
+  nameField.focus();
+};
+
+preview();
+load(false);
+// Every 20 s while the page is in view: the list stays fresh, and kuchen32 knows
+// someone uses it, so on battery it keeps WiFi on (main.cpp, sleepLoop).
+setInterval(() => { if (document.visibilityState === 'visible') load(true); }, 20000);
+</script>
+</body>
+</html>

@@ -184,6 +184,8 @@ static const SettingDef BRIGHTNESS = {
     .key = "bright", .label = "Brightness (%)", .kind = SettingKind::Number, .def = "80", .min = 10, .max = 100};
 static const SettingDef DIMMED = {
     .key = "dim", .label = "Brightness when dimmed (%)", .kind = SettingKind::Number, .def = "25", .min = 5, .max = 100};
+extern volatile uint32_t recipesPageSeenAt;  // RecipeStore.cpp: the Recipes page asks every 20 s while in view
+static constexpr uint32_t RECIPES_PAGE_MS = 30000;
 static Sleep::Limits limits;
 static uint8_t bright, dimmed;  // panel brightness, 0..255
 static Sleep::Stage stage = Sleep::Stage::Awake;
@@ -268,7 +270,7 @@ static void sleepLoop() {
   static bool portalOpen = false;
   if (millis() - checkedAt >= 100) {  // asking the WiFi driver for its clients is not free
     checkedAt = millis();
-    portalOpen = base.webConsole().clients() > 0 || base.wifi().apClients() > 0;
+    portalOpen = base.webConsole().clients() > 0 || base.wifi().apClients() > 0 || millis() - recipesPageSeenAt < RECIPES_PAGE_MS;
   }
   const int32_t alarm = Screens::nextAlarm();
   const Sleep::Now now = {.idleMs = lv_display_get_inactive_time(nullptr),
@@ -322,6 +324,8 @@ void setup() {
   cfg.apPassword = "santafixie";
   cfg.apLandingTab = "wifi";
   cfg.timezone = "CET-1CEST,M3.5.0,M10.5.0/3";  // Central European Time
+  cfg.appPage = "/app/";  // the Recipes page (RecipeStore.cpp), linked from the console's tab bar
+  cfg.appPageTitle = "Recipes";
   cfg.logOutput = &Serial;
 
   Wire.begin(IIC_SDA, IIC_SCL, I2C_HZ);

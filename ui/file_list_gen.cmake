@@ -4,6 +4,9 @@ list(
   ${CMAKE_CURRENT_LIST_DIR}/components/cup_icon/cup_icon_gen.c
   ${CMAKE_CURRENT_LIST_DIR}/components/dial_icon/dial_icon_gen.c
   ${CMAKE_CURRENT_LIST_DIR}/components/info_row/info_row_gen.c
+  ${CMAKE_CURRENT_LIST_DIR}/components/ingredient_row/ingredient_row_gen.c
+  ${CMAKE_CURRENT_LIST_DIR}/components/link_row/link_row_gen.c
+  ${CMAKE_CURRENT_LIST_DIR}/components/recipe_icon/recipe_icon_gen.c
   ${CMAKE_CURRENT_LIST_DIR}/components/status_bar/status_bar_gen.c
   ${CMAKE_CURRENT_LIST_DIR}/components/stepper/stepper_gen.c
   ${CMAKE_CURRENT_LIST_DIR}/fonts/font_bar_data.c

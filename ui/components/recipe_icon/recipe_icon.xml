@@ -1,0 +1,20 @@
+<!-- The Recipes tile's icon: a sand card with three plum lines, the ingredients, and a red dot -->
+<component>
+	<view extends="lv_obj" width="{icon_small}" height="{icon_small}" scrollable="false" clickable="false">
+		<style name="style_bare" />
+		<lv_obj x="11" y="2" width="50" height="67" clickable="false"
+			style_radius="0" style_bg_color="{color_sand}" style_bg_opa="100%" style_border_width="0" />
+		<lv_obj x="19" y="15" width="34" height="6" clickable="false"
+			style_radius="0" style_bg_color="{color_plum}" style_bg_opa="100%" style_border_width="0" />
+		<lv_obj x="19" y="30" width="27" height="6" clickable="false"
+			style_radius="0" style_bg_color="{color_plum}" style_bg_opa="100%" style_border_width="0" />
+		<lv_obj x="19" y="45" width="32" height="6" clickable="false"
+			style_radius="0" style_bg_color="{color_plum}" style_bg_opa="100%" style_border_width="0" />
+		<!-- Red is an accent only, never under text -->
+		<lv_obj x="51" y="50" width="20" height="20" clickable="false"
+			style_radius="9999" style_bg_color="{color_red}" style_bg_opa="100%" style_border_width="0" />
+	</view>
+	<previews>
+		<preview name="on_wine" width="112" height="112" style_bg_color="0x713F52" style_bg_opa="100%" style_pad_all="20" />
+	</previews>
+</component>

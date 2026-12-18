@@ -11,10 +11,11 @@
 		<color name="color_steel" value="0x486B7F" help="Time left on the timer's disc" />
 		<color name="color_slate" value="0x444760" help="The Timer tile" />
 		<color name="color_plum" value="0x392B35" help="Inactive parts, dark shapes" />
-		<color name="color_wine" value="0x713F52" help="Reset" />
+		<color name="color_wine" value="0x713F52" help="Reset, the Recipes tile" />
 		<color name="color_red" value="0xBB474F" help="Accent only, never under text" />
 		<color name="color_slate_pressed" value="0x626370" help="The Timer tile while pressed" />
 		<color name="color_sage_pressed" value="0x7D8E8B" help="The Units tile while pressed" />
+		<color name="color_wine_pressed" value="0x8C5C6E" help="The Recipes tile while pressed" />
 
 		<int name="corner" value="10" help="Corner radius of tiles and buttons" />
 		<int name="edge" value="8" help="Space between the screen edge and the tiles" />
@@ -22,7 +23,8 @@
 		<int name="bar_inset" value="36" help="Inset of the top bar's texts, clear of the round corners" />
 		<int name="tile_width" value="394" help="410 minus two edges" />
 		<int name="tile_height" value="213" help="Two tiles and their gap fill the space under the bar" />
-		<int name="icon_size" value="116" help="Icons on the launcher tiles" />
+		<int name="icon_size" value="116" help="The icon on the Timer tile" />
+		<int name="icon_small" value="72" help="Icons on the two small launcher tiles, Units and Recipes" />
 		<int name="title_height" value="62" help="Height of a screen's title, which leads back" />
 
 		<!-- Settings follows Apple's Human Interface Guidelines, dark mode: inset grouped
@@ -82,12 +84,13 @@
 		<bin name="font_value" src_path="fonts/Montserrat-Medium.ttf" size="36" bpp="4" range="0x20-0x7F" as_file="false"
 			lv_fallback="font_icons_data" />
 		<bin name="font_title" src_path="fonts/Montserrat-Medium.ttf" size="42" bpp="4" range="0x20-0x7F" as_file="false" />
-		<!-- Inter for Settings: body 30 (iOS 17 pt), details 26, headers and footers 22, title 32 semibold -->
-		<bin name="font_ios_body" src_path="fonts/Inter-Regular.ttf" size="30" bpp="4" range="0x20-0x7F" as_file="false"
+		<!-- Inter for Settings, Units and Recipes: body 30 (iOS 17 pt), details 26, headers and footers 22, title 32 semibold.
+	     Body, details and title also have the Turkish letters, for recipe names and ingredients -->
+		<bin name="font_ios_body" src_path="fonts/Inter-Regular.ttf" size="30" bpp="4" range="0x20-0x7F" symbols="çÇğĞıİöÖşŞüÜ" as_file="false"
 			lv_fallback="font_ios_icons_data" />
-		<bin name="font_ios_detail" src_path="fonts/Inter-Regular.ttf" size="26" bpp="4" range="0x20-0x7F" as_file="false" />
+		<bin name="font_ios_detail" src_path="fonts/Inter-Regular.ttf" size="26" bpp="4" range="0x20-0x7F" symbols="çÇğĞıİöÖşŞüÜ" as_file="false" />
 		<bin name="font_ios_small" src_path="fonts/Inter-Regular.ttf" size="22" bpp="4" range="0x20-0x7F" as_file="false" />
-		<bin name="font_ios_title" src_path="fonts/Inter-SemiBold.ttf" size="32" bpp="4" range="0x20-0x7F" as_file="false" />
+		<bin name="font_ios_title" src_path="fonts/Inter-SemiBold.ttf" size="32" bpp="4" range="0x20-0x7F" symbols="çÇğĞıİöÖşŞüÜ" as_file="false" />
 	</fonts>
 
 	<styles>

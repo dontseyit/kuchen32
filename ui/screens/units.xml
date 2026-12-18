@@ -1,7 +1,8 @@
 <!-- Units: what cups and spoons hold and weigh. After Apple's Human Interface Guidelines, like Settings.
      The firmware fills the list named "list" from src/Units.h, with info_row cells in cards and
      headers and footers in the styles style_ios_header and style_ios_footer. Leave the list empty.
-     The back button goes up one level, at the top to the launcher (ui_units_back). -->
+     The back button goes up one level, at the top to the launcher (ui_units_back).
+     The Recipes app shows its list and its recipes in this screen too (src/Screens.cpp). -->
 <screen>
 	<view
 		scrollable="false"
@@ -49,9 +50,11 @@
 				<!-- Font Awesome's chevron, U+F053 -->
 				<lv_label align="left_mid" x="12" text="" />
 			</lv_obj>
+			<!-- One line high, so a longer title ends in dots instead of wrapping -->
 			<lv_label
 				align="center"
 				width="272"
+				height="44"
 				text="{subject_units_title}"
 				long_mode="dots"
 				style_text_align="center"
