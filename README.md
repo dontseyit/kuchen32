@@ -1,6 +1,6 @@
 # kuchen32
 
-2" kitchen utility tool. Timers with alarm, unit reminder, recipe ingredient lists. Battery powered, efficient, user-friendly. 
+2" kitchen touchscreen utility. Timers with alarm, unit reminder, recipe ingredient lists. Battery powered, efficient, user-friendly. 
 
 Run on Waveshare ESP32-C6-Touch-AMOLED-2.06.
 
