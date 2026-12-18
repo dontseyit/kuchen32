@@ -1,0 +1,8 @@
+<project name="ui" lvgl_version="9.6.0" theme="simple">
+	<targets>
+		<!-- Waveshare ESP32-C6-Touch-AMOLED-2.06: 410 x 502, the panel's corners are round -->
+		<target name="amoled_2_06">
+			<display width="410" height="502" radius="120" />
+		</target>
+	</targets>
+</project>

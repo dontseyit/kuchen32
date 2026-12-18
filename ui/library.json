@@ -1,0 +1,12 @@
+{
+  "name": "ui",
+  "version": "0.1.0",
+  "description": "kuchen32 screens made in LVGL Pro Editor. Export with the editor: it rewrites the *_gen files on every export.",
+  "frameworks": "*",
+  "platforms": "*",
+  "build": {
+    "includeDir": ".",
+    "srcDir": ".",
+    "srcFilter": ["+<*.c>", "+<components/**/*.c>", "+<screens/**/*.c>", "+<widgets/**/*.c>", "+<fonts/**/*.c>", "+<images/**/*.c>"]
+  }
+}

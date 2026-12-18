@@ -1,0 +1,84 @@
+<!-- The launcher: one tile per app under the top bar. The firmware handles the taps (ui_open_timer, ui_open_units, ui_open_settings) -->
+<screen>
+	<view scrollable="false">
+		<style name="style_screen" />
+		<status_bar x="0" y="8" />
+
+		<lv_obj
+			name="timer_tile"
+			width="360"
+			height="160"
+			flex_flow="row"
+			scrollable="false"
+			style_flex_cross_place="center"
+			style_flex_track_place="center"
+			style_bg_color="{color_slate}"
+			style_bg_color-pressed="{color_slate_pressed}"
+			style_text_color="{color_sand}"
+			style_radius="80"
+			x="25"
+			y="80"
+		>
+			<style name="style_tile" />
+			<event_cb callback="ui_open_timer" />
+			<dial_icon />
+			<lv_obj
+				width="content"
+				height="content"
+				flex_flow="column"
+				scrollable="false"
+				clickable="false"
+				style_pad_row="6"
+			>
+				<style name="style_bare" />
+				<lv_label text="Timer" style_text_font="font_title" />
+				<lv_label
+					text="{subject_timer_times}"
+					hidden="{subject_timers_running == 0}"
+					style_text_font="font_value"
+				/>
+			</lv_obj>
+		</lv_obj>
+
+		<lv_obj
+			name="units_tile"
+			width="360"
+			flex_flow="row"
+			scrollable="false"
+			style_flex_cross_place="center"
+			style_flex_track_place="center"
+			style_bg_color="{color_sage}"
+			style_bg_color-pressed="{color_sage_pressed}"
+			style_text_color="{color_black}"
+			style_radius="80"
+			height="160"
+			x="25"
+			y="256"
+		>
+			<style name="style_tile" />
+			<event_cb callback="ui_open_units" />
+			<cup_icon />
+			<lv_label text="Units" style_text_font="font_title" />
+		</lv_obj>
+
+		<!-- Settings: used rarely, so a small round button where the round corners leave room -->
+		<lv_obj
+			name="settings_button"
+			align="bottom_mid"
+			y="-10"
+			width="64"
+			height="64"
+			scrollable="false"
+			style_radius="32"
+			style_bg_color="{color_plum}"
+			style_bg_color-pressed="{color_slate}"
+			style_bg_opa="100%"
+			style_border_width="0"
+			style_text_color="{color_sand}"
+		>
+			<event_cb callback="ui_open_settings" />
+			<!-- Font Awesome's gear, U+F013 -->
+			<lv_label align="center" text="" style_text_font="font_value" />
+		</lv_obj>
+	</view>
+</screen>

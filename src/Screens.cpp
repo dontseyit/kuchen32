@@ -1,35 +1,31 @@
 #include "Screens.h"
 
+#include <stdlib.h>
 #include <string.h>
 
 #include "Units.h"
+#include "ui.h"  // the screens made in LVGL Pro Editor (ui/)
 
 Countdown Screens::timers[2];
 void (*Screens::onOpenTimer)() = nullptr;
 void (*Screens::onOpenUnits)() = nullptr;
+void (*Screens::onOpenSettings)() = nullptr;
+void (*Screens::onTestSound)() = nullptr;
 void (*Screens::onHome)() = nullptr;
 
 namespace {
 
 using Screens::timers;
 
-// ---- Look: solid shapes on black. Colours: "Retrotronic DX" (lospec.com). Sand
-// is the ink. It is too weak on RED (2.9:1), so red never carries text. ----------
+// ---- Look of the alarm and the idle screen: "Retrotronic DX" (lospec.com) on black.
+// Sand is the ink. It is too weak on RED (2.9:1), so red never carries text. -----------
 
 constexpr uint32_t BLACK = 0x000000;  // not in the palette: black pixels of an AMOLED are off
-constexpr uint32_t SAND = 0xD1BFB0, SAGE = 0x7A9C96, STEEL = 0x486B7F, SLATE = 0x444760;
-constexpr uint32_t PLUM = 0x392B35, WINE = 0x713F52, RED = 0xBB474F;
+constexpr uint32_t SAND = 0xD1BFB0, SAGE = 0x7A9C96, PLUM = 0x392B35, RED = 0xBB474F;  // as in ui/globals.xml
 
-constexpr int W = 410, H = 502, PAD = 8;
-constexpr int BAR_H = 56, BAR_PAD = 36;  // the texts keep clear of the panel's round corners
-constexpr int TILE_Y = 60, TILE_H = 213, TILE_GAP = 8;
-// Units: a title that leads back, above a list. A row is cut off at the bottom, which shows that the list scrolls.
-constexpr int TITLE_H = 62, ROW_H = 84, ROW_PAD = 28;
-// Timer screen: a quarter of the middle is one + button, behind the disc and the digits.
-constexpr int QUARTER_Y = 62, QUARTER_W = W / 2, QUARTER_H = 162;
-constexpr int DISC = 230, DISC_Y = 109, DIGITS_Y = 172;
-constexpr int GO_Y = 402, GO_H = 78, RESET_X = 20, RESET_W = 88, GO_X = 122, GO_W = 268;
-constexpr int CORNER = 10;
+// The screens are made in the editor (ui/); these are for the alarm and the idle screen.
+constexpr int W = 410, H = 502;
+constexpr int BAR_PAD = 36;  // the alarm's clock and battery keep clear of the panel's round corners
 constexpr int CELL_W = 84, COLON_W = 40, DIGIT_H = 104, DIGITS_W = 4 * CELL_W + COLON_W, STROKE = 14;
 
 constexpr int IDLE_X2 = 3;  // the idle clock's numerals, in halves of the timer's size
@@ -39,7 +35,7 @@ constexpr int IDLE_NAME_H = 42, IDLE_NAME_GAP = 10, IDLE_TIMER_GAP = 26, IDLE_SM
 
 constexpr uint32_t FLASH_MS = 500;       // one flash a second: below the 3 a second that can trigger seizures
 
-enum class View : uint8_t { None, Launcher, Timer, Units };
+enum class View : uint8_t { None, Launcher, Timer, Units, Settings };
 View view = View::None;
 int selected = 0;
 int alarmOf = -1;  // timer shown by the open alarm
@@ -48,9 +44,7 @@ int category = -1, food = -1;
 Screens::Status status;
 
 // Objects of the visible screen, null when it has none.
-lv_obj_t *root, *clockLabel, *batteryLabel;
-lv_obj_t *launcherTimes, *launcherNotice;
-lv_obj_t *otherTime, *digits, *drain;  // drain: the disc, only while it drains
+lv_obj_t *digits, *drain;  // of the timer screen
 lv_obj_t *alarmBox, *alarmDigits, *alarmClock, *alarmBattery;
 lv_obj_t *idleBox, *idleClock, *idleSmall, *idleDigits[2];
 
@@ -98,16 +92,6 @@ void rect(const Pen &p, int x, int y, int w, int h, int radius = 0) {
   d.radius = radius;
   const lv_area_t a = {p.x + p.at(x), p.y + p.at(y), p.x + p.at(x) + p.at(w) - 1, p.y + p.at(y) + p.at(h) - 1};
   lv_draw_rect(p.layer, &d, &a);
-}
-
-void triangle(const Pen &p, int x1, int y1, int x2, int y2, int x3, int y3) {
-  lv_draw_triangle_dsc_t d;
-  lv_draw_triangle_dsc_init(&d);
-  d.p[0] = {p.x + x1, p.y + y1};
-  d.p[1] = {p.x + x2, p.y + y2};
-  d.p[2] = {p.x + x3, p.y + y3};
-  d.color = p.ink;
-  lv_draw_triangle(p.layer, &d);
 }
 
 // Numerals from circles and straight strokes, in a cell of CELL_W x DIGIT_H. No
@@ -198,51 +182,14 @@ void drawIdle(lv_event_t *e) {
   }
 }
 
-enum class Shape : intptr_t { Play, Pause, Square, Dial, Cup, Back, Next };
-
-void drawShape(lv_event_t *e) {
-  Pen p = penFor(e);
-  switch ((Shape)(intptr_t)lv_event_get_user_data(e)) {
-    case Shape::Play: triangle(p, 0, 0, 28, 16, 0, 32); break;
-    case Shape::Pause:
-      rect(p, 2, 2, 9, 28);
-      rect(p, 17, 2, 9, 28);
-      break;
-    case Shape::Square: rect(p, 0, 2, 28, 28); break;
-    case Shape::Dial:
-      rect(p, 0, 0, 116, 116, LV_RADIUS_CIRCLE);
-      p.ink = lv_color_hex(RED);
-      arc(p, 58, 58, 29, 270, 360, 58);
-      p.ink = lv_color_hex(PLUM);
-      rect(p, 50, 50, 16, 16, LV_RADIUS_CIRCLE);
-      break;
-    case Shape::Cup:  // a measuring cup, half full
-      p.ink = lv_color_hex(PLUM);
-      arc(p, 84, 52, 22, 0, 360, 12);
-      rect(p, 4, 8, 80, 100);
-      p.ink = lv_color_hex(SAND);
-      rect(p, 14, 56, 60, 42);
-      rect(p, 50, 22, 24, 6);
-      rect(p, 50, 38, 24, 6);
-      break;
-    case Shape::Back:
-      line(p, 13, 3, 3, 13, 5);
-      line(p, 3, 13, 13, 23, 5);
-      break;
-    case Shape::Next:
-      line(p, 3, 3, 13, 13, 5);
-      line(p, 13, 13, 3, 23, 5);
-      break;
-  }
-}
-
 // ---- Building blocks -------------------------------------------------------------
 
 // A plain area without any theme styling. Children inherit its ink.
 lv_obj_t *area(lv_obj_t *parent, int x, int y, int w, int h) {
   lv_obj_t *o = lv_obj_create(parent);
   lv_obj_remove_style_all(o);
-  lv_obj_remove_flag(o, (lv_obj_flag_t)(LV_OBJ_FLAG_SCROLLABLE | LV_OBJ_FLAG_CLICKABLE));
+  lv_obj_set_scrollable(o, false);
+  lv_obj_set_clickable(o, false);
   lv_obj_set_pos(o, x, y);
   lv_obj_set_size(o, w, h);
   return o;
@@ -262,27 +209,10 @@ void flow(lv_obj_t *o, lv_flex_flow_t direction, int gap) {
   lv_obj_set_style_pad_gap(o, gap, LV_PART_MAIN);
 }
 
-lv_obj_t *button(lv_obj_t *parent, int x, int y, int w, int h, uint32_t fill, uint32_t ink, int radius, lv_event_cb_t onClick,
-                 intptr_t arg = 0) {
-  lv_obj_t *o = area(parent, x, y, w, h);
-  paint(o, fill, ink, radius);
-  lv_obj_set_style_bg_color(o, lv_color_mix(lv_color_hex(0x808080), lv_color_hex(fill), LV_OPA_50), LV_STATE_PRESSED);
-  flow(o, LV_FLEX_FLOW_ROW, 14);
-  lv_obj_add_flag(o, LV_OBJ_FLAG_CLICKABLE);
-  if (onClick != nullptr) lv_obj_add_event_cb(o, onClick, LV_EVENT_CLICKED, (void *)arg);
-  return o;
-}
-
 lv_obj_t *label(lv_obj_t *parent, const lv_font_t *font, const char *text) {
   lv_obj_t *o = lv_label_create(parent);
   lv_obj_set_style_text_font(o, font, LV_PART_MAIN);
   lv_label_set_text(o, text);
-  return o;
-}
-
-lv_obj_t *shape(lv_obj_t *parent, Shape kind, int w, int h) {
-  lv_obj_t *o = area(parent, 0, 0, w, h);
-  lv_obj_add_event_cb(o, drawShape, LV_EVENT_DRAW_MAIN, (void *)kind);
   return o;
 }
 
@@ -313,11 +243,19 @@ void refreshSoon() {
   lv_async_call([](void *) { refresh(); }, nullptr);
 }
 
-void clear() {
-  lv_obj_clean(root);
-  clockLabel = batteryLabel = nullptr;
-  launcherTimes = launcherNotice = nullptr;
-  otherTime = digits = drain = nullptr;
+// Shows a new screen and deletes the one before, with everything that pointed into it.
+void forgetScreen() { digits = drain = nullptr; }
+void loadScreen(lv_obj_t *screen) {
+  forgetScreen();
+  lv_screen_load_anim(screen, LV_SCREEN_LOAD_ANIM_NONE, 0, 0, true);
+}
+
+// The values the editor's screens bind to. Written only on a change: each write redraws.
+void setSubject(lv_subject_t *subject, const char *text) {
+  if (strcmp(lv_subject_get_string(subject), text) != 0) lv_subject_copy_string(subject, text);
+}
+void setSubject(lv_subject_t *subject, int value) {
+  if (lv_subject_get_int(subject) != value) lv_subject_set_int(subject, value);
 }
 
 void batteryTextOf(char (&out)[12]) {
@@ -326,148 +264,83 @@ void batteryTextOf(char (&out)[12]) {
 }
 
 void refreshBar() {
-  setText(clockLabel, status.clock);
-  char text[12];
-  batteryTextOf(text);
-  setText(batteryLabel, text);
-}
-
-// Clock and battery; in an app a tap on them leads back to the launcher.
-void buildBar(bool inApp) {
-  lv_obj_t *bar = button(root, 0, 0, W, BAR_H, BLACK, SAND, CORNER, [](lv_event_t *) { if (Screens::onHome) Screens::onHome(); });
-  lv_obj_set_style_pad_hor(bar, BAR_PAD, LV_PART_MAIN);
-  if (!inApp) lv_obj_remove_flag(bar, LV_OBJ_FLAG_CLICKABLE);
-  clockLabel = label(bar, &lv_font_montserrat_28, "");
-  lv_obj_set_flex_grow(clockLabel, 1);
-  batteryLabel = label(bar, &lv_font_montserrat_28, "");
-  refreshBar();
+  setSubject(subject_clock, status.clock);
+  char percent[8];
+  if (status.battery < 0) lv_snprintf(percent, sizeof(percent), "USB");
+  else lv_snprintf(percent, sizeof(percent), "%d%%", status.battery);
+  setSubject(subject_battery, percent);
+  setSubject(subject_charging, status.battery >= 0 && status.charging);
+  setSubject(subject_wifi_connected, status.wifi);
+  setSubject(subject_wifi_network, status.wifi ? status.network : "Not connected");
+  setSubject(subject_wifi_address, status.wifi ? status.address : "-");
+  setSubject(subject_battery_details, status.device);
+  setSubject(subject_battery_voltage, status.voltage);
+  setSubject(subject_uptime, status.uptime);
+  setSubject(subject_firmware, status.firmware);
 }
 
 void refreshLauncher() {
   char text[16] = "", one[6];
+  int running = 0;
   for (const Countdown &t : timers) {
     if (t.empty()) continue;
-    if (text[0] != '\0') strcat(text, "\n");
+    if (running++ > 0) strcat(text, "\n");
     strcat(text, mmss(one, t.seconds(lv_tick_get())));
   }
-  setText(launcherTimes, text);
-  lv_obj_set_flag(launcherTimes, LV_OBJ_FLAG_HIDDEN, text[0] == '\0');
-  setText(launcherNotice, status.notice);
+  setSubject(subject_timer_times, text);
+  setSubject(subject_timers_running, running);
 }
 
-// Icon on the left; the returned column on the right holds the name and whatever the app adds.
-lv_obj_t *buildTile(int index, uint32_t fill, uint32_t ink, Shape icon, const char *name, lv_event_cb_t onClick) {
-  lv_obj_t *tile = button(root, PAD, TILE_Y + index * (TILE_H + TILE_GAP), W - 2 * PAD, TILE_H, fill, ink, CORNER, onClick);
-  lv_obj_set_flex_align(tile, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
-  lv_obj_set_style_pad_left(tile, 26, LV_PART_MAIN);
-  lv_obj_set_style_pad_gap(tile, 28, LV_PART_MAIN);
-  shape(tile, icon, 116, 116);
-  lv_obj_t *texts = area(tile, 0, 0, LV_SIZE_CONTENT, LV_SIZE_CONTENT);
-  flow(texts, LV_FLEX_FLOW_COLUMN, 6);
-  lv_obj_set_flex_align(texts, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START);
-  label(texts, &lv_font_montserrat_42, name);
-  return texts;
+// A screen made in the editor. The old screen is emptied first: two large screens
+// at once would not fit in LVGL's memory.
+void showMade(lv_obj_t *(*create)(void)) {
+  forgetScreen();
+  lv_obj_clean(lv_screen_active());
+  loadScreen(create());
 }
 
-void buildLauncher() {
-  clear();
-  buildBar(false);
-  launcherNotice = label(root, &lv_font_montserrat_20, "");
-  lv_obj_set_style_text_align(launcherNotice, LV_TEXT_ALIGN_CENTER, LV_PART_MAIN);
-  lv_obj_align(launcherNotice, LV_ALIGN_TOP_MID, 0, 6);
-  // ponytail: two tiles fill the screen. A third and fourth app need half-width tiles.
-  lv_obj_t *timer = buildTile(0, SLATE, SAND, Shape::Dial, "Timer", [](lv_event_t *) { if (Screens::onOpenTimer) Screens::onOpenTimer(); });
-  launcherTimes = label(timer, &lv_font_montserrat_36, "");
-  buildTile(1, SAGE, BLACK, Shape::Cup, "Units", [](lv_event_t *) { if (Screens::onOpenUnits) Screens::onOpenUnits(); });
-  refreshLauncher();
-}
+// The launcher is made in the editor: ui/screens/launcher.xml.
+void buildLauncher() { showMade(launcher_create); }
 
-// What decides the timer screen's layout; a change rebuilds it.
-int timerLayout() {
-  const Countdown &t = timers[selected];
-  return selected * 4 + (t.running ? 2 : 0) + (t.empty() ? 1 : 0);
-}
-int builtLayout = -1;
+// ---- Settings: ui/screens/settings.xml. Its steppers write the subjects, the
+// firmware keeps the settings of the same meaning equal to them. --------------------
+
+struct Bound {
+  const char *key;
+  lv_subject_t **subject;  // created by ui_init()
+};
+const Bound SETTINGS[] = {
+    {"alarm_vol", &subject_volume}, {"bright", &subject_brightness}, {"dim", &subject_dimmed},
+    {"clock_min", &subject_clock_min}, {"off_min", &subject_off_min}};
+void (*storeSetting)(const char *key, int value) = nullptr;
+
+// ---- Timer: ui/screens/timer.xml. The firmware draws the numerals into "digits" and
+// moves the edge of "disc"; everything else follows the subjects. ------------------------
 
 void refreshTimer() {
   const uint32_t now = lv_tick_get();
+  const Countdown &t = timers[selected];
+  setSubject(subject_timer_running, t.running);
+  setSubject(subject_timer_empty, t.empty());
+  setSubject(subject_timer_other_number, selected == 0 ? "2" : "1");
   char text[6];
-  setText(otherTime, mmss(text, timers[1 - selected].seconds(now)));
-  setDigits(digits, digitText, timers[selected].seconds(now));
-  if (drain == nullptr) return;
-  // Both gradient stops at the same height make a hard edge: the disc drains.
-  const uint8_t edge = 255 - timers[selected].level(now);
+  setSubject(subject_timer_other_time, mmss(text, timers[1 - selected].seconds(now)));
+  setDigits(digits, digitText, t.seconds(now));
+  // Both gradient stops at one height make a hard edge: the disc drains. Stopped, it is all plum.
+  const uint8_t edge = t.running ? 255 - t.level(now) : 255;
   if (lv_obj_get_style_bg_main_stop(drain, LV_PART_MAIN) == edge) return;
   lv_obj_set_style_bg_main_stop(drain, edge, LV_PART_MAIN);
   lv_obj_set_style_bg_grad_stop(drain, edge, LV_PART_MAIN);
 }
 
 void buildTimer() {
-  clear();
-  builtLayout = timerLayout();
-  const bool running = timers[selected].running, empty = timers[selected].empty();
-  buildBar(true);
-
-  // The other timer: its time, and a tap switches to it.
-  lv_obj_t *other = button(root, (W - 144) / 2, 6, 144, 48, PLUM, SAND, CORNER, [](lv_event_t *) {
-    selected = 1 - selected;
-    refreshSoon();
-  });
-  flow(other, LV_FLEX_FLOW_ROW, 10);
-  lv_obj_t *number = area(other, 0, 0, 30, 30);
-  paint(number, SAND, PLUM, LV_RADIUS_CIRCLE);
-  lv_obj_center(label(number, &lv_font_montserrat_20, selected == 0 ? "2" : "1"));
-  otherTime = label(other, &lv_font_montserrat_28, "");
-  lv_obj_set_width(otherTime, 86);  // fixed, like the launcher's times
-
-  if (!running) {
-    static const struct { const char *number, *unit; uint32_t ms; } ADD[] = {
-        {"+10", "min", 600000}, {"+5", "min", 300000}, {"+1", "min", 60000}, {"+30", "sec", 30000}};
-    for (int i = 0; i < 4; ++i) {
-      const bool right = i % 2 != 0, low = i >= 2;
-      // Black on black: only a press shows the quarter. It is made before the disc, so it lights up behind it.
-      lv_obj_t *b = button(root, right ? W - QUARTER_W : 0, QUARTER_Y + (low ? QUARTER_H : 0), QUARTER_W, QUARTER_H, BLACK, SAND, CORNER,
-                           [](lv_event_t *e) {
-        timers[selected].add((uint32_t)(intptr_t)lv_event_get_user_data(e));
-        refreshSoon();
-      }, (intptr_t)ADD[i].ms);
-      lv_obj_set_style_bg_color(b, lv_color_hex(SLATE), LV_STATE_PRESSED);
-      flow(b, LV_FLEX_FLOW_COLUMN, 0);
-      const lv_flex_align_t side = right ? LV_FLEX_ALIGN_END : LV_FLEX_ALIGN_START;
-      lv_obj_set_flex_align(b, low ? LV_FLEX_ALIGN_END : LV_FLEX_ALIGN_START, side, side);
-      lv_obj_set_style_pad_hor(b, 30, LV_PART_MAIN);
-      lv_obj_set_style_pad_ver(b, 10, LV_PART_MAIN);
-      label(b, &lv_font_montserrat_42, ADD[i].number);
-      label(b, &lv_font_montserrat_22, ADD[i].unit);
-    }
-  }
-
-  lv_obj_t *disc = area(root, (W - DISC) / 2, DISC_Y, DISC, DISC);
-  paint(disc, PLUM, SAND, LV_RADIUS_CIRCLE);
-  if (running) {
-    lv_obj_set_style_bg_grad_color(disc, lv_color_hex(STEEL), LV_PART_MAIN);
-    lv_obj_set_style_bg_grad_dir(disc, LV_GRAD_DIR_VER, LV_PART_MAIN);
-    drain = disc;
-  }
+  showMade(timer_create);
+  lv_obj_t *screen = lv_screen_active();
+  drain = lv_obj_find_by_name(screen, "disc");
+  digits = lv_obj_find_by_name(screen, "digits");
+  lv_obj_clean(digits);  // the editor's sample
   digitText[0] = '\0';
-  digits = digitRow(root, (W - DIGITS_W) / 2, DIGITS_Y, digitText);
-
-  if (!empty) {
-    lv_obj_t *reset = button(root, RESET_X, GO_Y, RESET_W, GO_H, WINE, SAND, CORNER, [](lv_event_t *) {
-      timers[selected].reset();
-      refreshSoon();
-    });
-    shape(reset, Shape::Square, 28, 32);
-
-    lv_obj_t *go = button(root, GO_X, GO_Y, GO_W, GO_H, SAGE, BLACK, CORNER, [](lv_event_t *) {
-      Countdown &t = timers[selected];
-      if (t.running) t.pause(lv_tick_get());
-      else t.start(lv_tick_get());
-      refreshSoon();
-    });
-    shape(go, running ? Shape::Pause : Shape::Play, 28, 32);
-    label(go, &lv_font_montserrat_34, running ? "Pause" : "Start");
-  }
+  lv_obj_add_event_cb(digits, drawDigits, LV_EVENT_DRAW_MAIN, digitText);
   refreshTimer();
 }
 
@@ -480,90 +353,95 @@ int scrolledTo[2] = {};  // of the categories and of the foods, so going back fi
 int unitsPage() { return (category + 1) * 100 + food + 1; }
 int unitsDepth() { return category == UNITS_TOP ? 0 : category == UNITS_VOLUMES || food >= 0 ? 2 : 1; }
 
-lv_obj_t *row(lv_obj_t *list, const char *name) {
-  lv_obj_t *o = area(list, 0, 0, W, ROW_H);
-  lv_obj_set_style_border_side(o, LV_BORDER_SIDE_BOTTOM, LV_PART_MAIN);
-  lv_obj_set_style_border_width(o, 2, LV_PART_MAIN);
-  lv_obj_set_style_border_color(o, lv_color_hex(PLUM), LV_PART_MAIN);
-  lv_obj_set_style_border_opa(o, LV_OPA_COVER, LV_PART_MAIN);
-  lv_obj_align(label(o, &lv_font_montserrat_34, name), LV_ALIGN_LEFT_MID, ROW_PAD, 0);
+// A card of rows, iOS style (style_ios_card in ui/globals.xml).
+lv_obj_t *iosCard(lv_obj_t *list) {
+  lv_obj_t *card = lv_obj_create(list);
+  lv_obj_add_style(card, &style_ios_card, LV_PART_MAIN);
+  lv_obj_set_flex_flow(card, LV_FLEX_FLOW_COLUMN);
+  lv_obj_set_scrollable(card, false);
+  lv_obj_set_clickable(card, false);
+  return card;
+}
+
+lv_obj_t *iosText(lv_obj_t *list, lv_style_t *style, const char *text) {
+  lv_obj_t *o = lv_label_create(list);
+  lv_obj_add_style(o, style, LV_PART_MAIN);
+  lv_label_set_text(o, text);
   return o;
 }
 
-void valueRow(lv_obj_t *list, const char *name, const char *value) {
-  lv_obj_align(label(row(list, name), &lv_font_montserrat_42, value), LV_ALIGN_RIGHT_MID, -ROW_PAD, 0);
+// A row of a card that leads on. index goes to onClick as user data.
+void linkRow(lv_obj_t *card, const char *name, bool last, int index, lv_event_cb_t onClick) {
+  lv_obj_t *row = info_row_create(card, name, "", !last, true);
+  lv_obj_add_event_cb(row, onClick, LV_EVENT_CLICKED, (void *)(intptr_t)index);
 }
 
-void linkRow(lv_obj_t *list, const char *name, int index, lv_event_cb_t onClick) {
-  lv_obj_t *o = row(list, name);
-  lv_obj_set_style_bg_color(o, lv_color_hex(SLATE), LV_STATE_PRESSED);
-  lv_obj_set_style_bg_opa(o, LV_OPA_COVER, LV_STATE_PRESSED);
-  lv_obj_add_flag(o, LV_OBJ_FLAG_CLICKABLE);
-  lv_obj_add_event_cb(o, onClick, LV_EVENT_CLICKED, (void *)(intptr_t)index);
-  lv_obj_t *next = shape(o, Shape::Next, 16, 26);
-  lv_obj_set_style_text_color(next, lv_color_hex(SAGE), LV_PART_MAIN);
-  lv_obj_align(next, LV_ALIGN_RIGHT_MID, -ROW_PAD, 0);
-}
+// The list the row's card is in.
+lv_obj_t *listOf(lv_event_t *e) { return lv_obj_get_parent(lv_obj_get_parent((lv_obj_t *)lv_event_get_target(e))); }
 
+// The screen is made in the editor (ui/screens/units.xml); its list is filled here.
 void buildUnits() {
-  clear();
   builtUnits = unitsPage();
-  buildBar(true);
   const Units::Group *group = category > UNITS_VOLUMES ? &Units::GROUPS[category - 1] : nullptr;
   const Units::Food *item = group != nullptr && food >= 0 ? &group->foods[food] : nullptr;
-
-  lv_obj_t *title = button(root, 0, BAR_H, W, TITLE_H, BLACK, SAGE, CORNER, [](lv_event_t *) {
-    if (Screens::unitsBack()) return;
-    if (Screens::onHome) Screens::onHome();
-  });
-  lv_obj_set_flex_align(title, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
-  lv_obj_set_style_pad_left(title, ROW_PAD, LV_PART_MAIN);
-  shape(title, Shape::Back, 16, 26);
-  label(title, &lv_font_montserrat_34, item != nullptr ? item->name : group != nullptr ? group->name : category == UNITS_VOLUMES ? "Cups & spoons" : "Units");
-
-  lv_obj_t *list = area(root, 0, BAR_H + TITLE_H, W, H - BAR_H - TITLE_H);
-  lv_obj_add_flag(list, (lv_obj_flag_t)(LV_OBJ_FLAG_SCROLLABLE | LV_OBJ_FLAG_CLICKABLE));  // clickable: values can be dragged too
-  lv_obj_set_scroll_dir(list, LV_DIR_VER);
-  lv_obj_set_flex_flow(list, LV_FLEX_FLOW_COLUMN);
+  setSubject(subject_units_title, item != nullptr ? item->name : group != nullptr ? group->name : category == UNITS_VOLUMES ? "Cups & Spoons" : "Units");
+  showMade(units_create);
+  lv_obj_t *list = lv_obj_find_by_name(lv_screen_active(), "list");
+  lv_obj_clean(list);  // the editor's samples
+  // Centre the column too, not only the cards in it: a list with nothing as wide
+  // as the screen would otherwise sit at the left. units.xml says the same.
+  lv_obj_set_style_flex_track_place(list, LV_FLEX_ALIGN_CENTER, LV_PART_MAIN);
 
   if (unitsDepth() == 2) {
-    char text[12];
+    lv_obj_t *card = iosCard(list);
+    lv_obj_set_style_margin_top(card, 16, LV_PART_MAIN);
+    const Units::Measure *shown[sizeof(Units::MEASURES) / sizeof(Units::MEASURES[0])];
+    size_t count = 0;
     for (const Units::Measure &m : Units::MEASURES) {
-      if (item == nullptr) valueRow(list, m.name, Units::millilitres(text, m));
-      else if (item->cup != 0 ? m.ofFood : m.ofPowder) valueRow(list, m.name, Units::grams(text, *item, m));
+      if (item == nullptr || (item->cup != 0 ? m.ofFood : m.ofPowder)) shown[count++] = &m;
     }
-    lv_obj_t *note = label(list, &lv_font_montserrat_24, "");
-    lv_label_set_text_fmt(note, "%sLevel cups and spoons. 1 cup = 250 ml, 1 tbsp = 15 ml, 1 tsp = 5 ml.", item != nullptr ? item->note : "");
-    lv_obj_set_width(note, W);
-    lv_obj_set_style_text_color(note, lv_color_hex(SAGE), LV_PART_MAIN);
-    lv_obj_set_style_pad_hor(note, ROW_PAD, LV_PART_MAIN);
-    lv_obj_set_style_pad_top(note, 22, LV_PART_MAIN);
-    lv_obj_set_style_pad_bottom(note, 60, LV_PART_MAIN);  // the last line clears the round corners
-  } else if (group != nullptr) {
+    char value[12];
+    for (size_t i = 0; i < count; ++i) {
+      info_row_create(card, shown[i]->name, item == nullptr ? Units::millilitres(value, *shown[i]) : Units::grams(value, *item, *shown[i]),
+                      i + 1 < count, false);
+    }
+    char note[160];
+    lv_snprintf(note, sizeof(note), "%sLevel cups and spoons. 1 cup = 250 ml, 1 tbsp = 15 ml, 1 tsp = 5 ml.", item != nullptr ? item->note : "");
+    iosText(list, &style_ios_footer, note);
+    return;
+  }
+
+  if (group != nullptr) {
+    lv_obj_t *card = iosCard(list);
+    lv_obj_set_style_margin_top(card, 16, LV_PART_MAIN);
     for (int i = 0; i < group->count; ++i) {
-      linkRow(list, group->foods[i].name, i, [](lv_event_t *e) {
-        scrolledTo[1] = lv_obj_get_scroll_y(lv_obj_get_parent((lv_obj_t *)lv_event_get_target(e)));
+      linkRow(card, group->foods[i].name, i + 1 == group->count, i, [](lv_event_t *e) {
+        scrolledTo[1] = lv_obj_get_scroll_y(listOf(e));
         food = (int)(intptr_t)lv_event_get_user_data(e);
         refreshSoon();
       });
     }
   } else {
     const auto open = [](lv_event_t *e) {
-      scrolledTo[0] = lv_obj_get_scroll_y(lv_obj_get_parent((lv_obj_t *)lv_event_get_target(e)));
+      scrolledTo[0] = lv_obj_get_scroll_y(listOf(e));
       scrolledTo[1] = 0;
       category = (int)(intptr_t)lv_event_get_user_data(e);
       refreshSoon();
     };
-    linkRow(list, "Cups & spoons", UNITS_VOLUMES, open);
-    int i = UNITS_VOLUMES;
-    for (const Units::Group &g : Units::GROUPS) linkRow(list, g.name, ++i, open);
+    lv_obj_t *volumes = iosCard(list);
+    lv_obj_set_style_margin_top(volumes, 16, LV_PART_MAIN);
+    linkRow(volumes, "Cups & Spoons", true, UNITS_VOLUMES, open);
+    iosText(list, &style_ios_header, "INGREDIENTS");
+    lv_obj_t *groups = iosCard(list);
+    int i = 0;
+    for (const Units::Group &g : Units::GROUPS) {
+      ++i;
+      linkRow(groups, g.name, i == (int)(sizeof(Units::GROUPS) / sizeof(Units::GROUPS[0])), i, open);
+    }
   }
-  if (unitsDepth() < 2) {
-    // The last row can be pulled clear of the round corners.
-    lv_obj_set_style_pad_bottom(list, 40, LV_PART_MAIN);
-    lv_obj_update_layout(list);
-    lv_obj_scroll_to_y(list, scrolledTo[unitsDepth()], LV_ANIM_OFF);
-  }
+  // Back from a deeper level finds the list where it was left.
+  lv_obj_update_layout(list);
+  lv_obj_scroll_to_y(list, scrolledTo[unitsDepth()], LV_ANIM_OFF);
 }
 
 // ---- Alarm: covers whatever is open ---------------------------------------------------
@@ -579,7 +457,7 @@ void openAlarm(int timer) {
   alarmOf = timer;
   alarmBox = area(lv_layer_top(), 0, 0, W, H);
   paint(alarmBox, SAND, PLUM, 0);
-  lv_obj_add_flag(alarmBox, LV_OBJ_FLAG_CLICKABLE);
+  lv_obj_set_clickable(alarmBox, true);
   lv_obj_add_event_cb(alarmBox, [](lv_event_t *) {
     lv_indev_wait_release(lv_indev_active());  // or the same touch would press the button underneath
     Screens::dismiss();
@@ -667,7 +545,7 @@ void refreshIdle() {
 }
 
 void refresh() {
-  if (root == nullptr) return;
+  if (view == View::None) return;
   const int over = Screens::ringing();
   if (over >= 0) {
     if (over != alarmOf) openAlarm(over);
@@ -680,7 +558,6 @@ void refresh() {
     return;
   }
 
-  if (view == View::Timer && timerLayout() != builtLayout) buildTimer();
   if (view == View::Timer) refreshTimer();
   if (view == View::Units && unitsPage() != builtUnits) buildUnits();
   if (view == View::Launcher) refreshLauncher();
@@ -689,12 +566,46 @@ void refresh() {
 
 }  // namespace
 
-void Screens::begin() {
-  lv_obj_t *screen = lv_screen_active();
-  lv_obj_remove_style_all(screen);
-  lv_obj_remove_flag(screen, LV_OBJ_FLAG_SCROLLABLE);
-  paint(screen, BLACK, SAND, 0);
-  root = area(screen, 0, 0, W, H);
+void Screens::begin() { ui_init(""); }
+
+// The callbacks of the editor's screens (event_cb in ui/screens/*.xml).
+extern "C" void ui_open_timer(lv_event_t *) {
+  if (Screens::onOpenTimer) Screens::onOpenTimer();
+}
+extern "C" void ui_open_units(lv_event_t *) {
+  if (Screens::onOpenUnits) Screens::onOpenUnits();
+}
+extern "C" void ui_open_settings(lv_event_t *) {
+  if (Screens::onOpenSettings) Screens::onOpenSettings();
+}
+extern "C" void ui_go_home(lv_event_t *) {
+  if (Screens::onHome) Screens::onHome();
+}
+// The timer's taps (ui/screens/timer.xml).
+extern "C" void ui_timer_add(lv_event_t *e) {
+  const char *seconds = (const char *)lv_event_get_user_data(e);  // user_data in the XML
+  if (seconds != nullptr) timers[selected].add((uint32_t)atoi(seconds) * 1000);
+  refreshSoon();
+}
+extern "C" void ui_timer_reset(lv_event_t *) {
+  timers[selected].reset();
+  refreshSoon();
+}
+extern "C" void ui_timer_toggle(lv_event_t *) {
+  Countdown &t = timers[selected];
+  if (t.running) t.pause(lv_tick_get());
+  else t.start(lv_tick_get());
+  refreshSoon();
+}
+extern "C" void ui_timer_switch(lv_event_t *) {
+  selected = 1 - selected;
+  refreshSoon();
+}
+extern "C" void ui_units_back(lv_event_t *) {
+  if (!Screens::unitsBack() && Screens::onHome) Screens::onHome();
+}
+extern "C" void ui_test_sound(lv_event_t *) {
+  if (Screens::onTestSound) Screens::onTestSound();
 }
 
 void Screens::showLauncher() {
@@ -705,6 +616,28 @@ void Screens::showLauncher() {
 void Screens::showTimer() {
   view = View::Timer;
   buildTimer();
+}
+
+void Screens::showSettings() {
+  view = View::Settings;
+  showMade(settings_create);
+}
+
+void Screens::bindSettings(int (*get)(const char *key), void (*set)(const char *key, int value)) {
+  storeSetting = set;
+  for (const Bound &b : SETTINGS) {
+    lv_subject_set_int(*b.subject, get(b.key));
+    // Called at once with the value just set: set() stores nothing then.
+    lv_subject_add_observer(*b.subject, [](lv_observer_t *o, lv_subject_t *subject) {
+      if (storeSetting) storeSetting((const char *)lv_observer_get_user_data(o), lv_subject_get_int(subject));
+    }, (void *)b.key);
+  }
+}
+
+void Screens::settingChanged(const char *key, int value) {
+  for (const Bound &b : SETTINGS) {
+    if (strcmp(b.key, key) == 0) setSubject(*b.subject, value);
+  }
 }
 
 void Screens::showUnits() {
@@ -737,7 +670,7 @@ void Screens::showIdle(bool on) {
   }
   idleBox = area(lv_layer_top(), 0, 0, W, H);
   paint(idleBox, BLACK, SAND, 0);
-  lv_obj_add_flag(idleBox, LV_OBJ_FLAG_CLICKABLE);
+  lv_obj_set_clickable(idleBox, true);
   // main.cpp takes the touch as activity and closes the clock; the finger must not press what is underneath.
   lv_obj_add_event_cb(idleBox, [](lv_event_t *) { lv_indev_wait_release(lv_indev_active()); }, LV_EVENT_PRESSED, nullptr);
   idleMode = -1;

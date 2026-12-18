@@ -82,19 +82,19 @@ static void add30s() { tap(R, 305); }
 static void reset() { tap(64, 441); }
 static void go() { tap(256, 441); }
 static void home() { tap(60, 30); }  // the clock; the battery does the same
-// The button at the top switches to the other timer.
+// The button under the top bar switches to the other timer.
 static int shownTimer = 0;
 static void show(int i) {
-  if (i != shownTimer) tap(205, 30);
+  if (i != shownTimer) tap(205, 88);
   shownTimer = i;
 }
 
 static void test_set_start_pause_reset() {
   save("1-launcher");
-  strcpy(status.notice, "WiFi setup: join\nKuchen32-1A2B");
-  run(200);
-  save("2-launcher-wifi-setup");
-  status.notice[0] = '\0';
+  status.wifi = false;  // the WiFi icon turns red
+  run(1200);
+  save("2-launcher-no-wifi");
+  status.wifi = true;
 
   tap(205, 170);
   save("3-timer-empty");
@@ -183,7 +183,31 @@ static bool visible(const char *text, lv_obj_t *o = lv_screen_active()) {
   }
   return false;
 }
-static void row(int i) { tap(150, 118 + 84 * i + 42); }
+static lv_obj_t *labelWith(const char *text, lv_obj_t *o = lv_screen_active()) {
+  if (lv_obj_check_type(o, &lv_label_class) && strcmp(lv_label_get_text(o), text) == 0) return o;
+  for (uint32_t i = 0; i < lv_obj_get_child_count(o); ++i) {
+    if (lv_obj_t *found = labelWith(text, lv_obj_get_child(o, i))) return found;
+  }
+  return nullptr;
+}
+
+// Scrolls it into view, then taps its middle.
+static void tapOn(lv_obj_t *o) {
+  lv_obj_scroll_to_view_recursive(o, LV_ANIM_OFF);
+  run(100);
+  lv_area_t a;
+  lv_obj_get_coords(o, &a);
+  tap((a.x1 + a.x2) / 2, (a.y1 + a.y2) / 2);
+}
+
+// Taps the row that shows this name.
+static void open(const char *name) {
+  lv_obj_t *label = labelWith(name);
+  TEST_ASSERT_NOT_NULL_MESSAGE(label, name);
+  tapOn(lv_obj_get_parent(label));
+}
+static void back() { tap(48, 95); }  // the chevron in the navigation bar
+
 static void drag(int from, int to) {
   finger = {205, from};
   down = true;
@@ -202,31 +226,38 @@ static void test_units_lead_to_the_values() {
   save("10-launcher-two-apps");
   // Charging: a bolt on the left of the percentage.
   TEST_ASSERT_TRUE(visible("82%"));
+  TEST_ASSERT_FALSE(visible(LV_SYMBOL_CHARGE));
   status.charging = true;
   run(200);
-  TEST_ASSERT_TRUE(visible(LV_SYMBOL_CHARGE " 82%"));
+  TEST_ASSERT_TRUE(visible(LV_SYMBOL_CHARGE) && visible("82%"));  // the editor's bar: the bolt is a label of its own
   save("10-launcher-charging");
   status.charging = false;
   run(200);
-  tap(205, 387);
-  TEST_ASSERT_TRUE(visible("Units"));
+
+  tap(205, 336);  // the Units tile
+  TEST_ASSERT_TRUE(visible("Units") && visible("Cups & Spoons") && visible("INGREDIENTS"));
   save("11-units");
-  row(0);
+  open("Cups & Spoons");
   TEST_ASSERT_TRUE(visible("250 ml"));
   save("12-units-volumes");
-  tap(100, 87);  // the title leads one level up
-  TEST_ASSERT_TRUE(visible("Flour & starch"));
-  row(1);
-  row(0);
+  back();
+  TEST_ASSERT_TRUE(visible("Flour & Starch"));
+  open("Flour & Starch");
+  open("White flour");
   drag(450, 130);
   drag(450, 130);
   TEST_ASSERT_TRUE(visible("Spooned in, not scooped. Level cups and spoons. 1 cup = 250 ml, 1 tbsp = 15 ml, 1 tsp = 5 ml."));
   save("17-units-note");
-  tap(100, 87);
-  tap(100, 87);
-  row(2);
+  back();
+  back();
+  open("Sugar & Sweet");
   save("13-units-foods");
-  row(3);
+  {  // the card is centred, also when nothing in the list is as wide as the screen
+    lv_area_t card;
+    lv_obj_get_coords(lv_obj_get_child(lv_obj_find_by_name(lv_screen_active(), "list"), 0), &card);
+    TEST_ASSERT_EQUAL_INT(16, card.x1);
+  }
+  open("Honey");
   TEST_ASSERT_TRUE(visible("Honey") && visible("360 g") && visible("3/4 cup"));
   save("14-units-values");
 
@@ -245,19 +276,19 @@ static void test_units_lead_to_the_values() {
 
 static void test_units_scrolling() {
   drag(450, 150);  // starts on a row, which must not open
-  TEST_ASSERT_TRUE(visible("Units") && visible("Nuts & fruit"));
-  TEST_ASSERT_FALSE(visible("Cups & spoons"));
+  TEST_ASSERT_TRUE(visible("Units") && visible("Nuts & Fruit"));  // still at the top level, scrolled down
+  TEST_ASSERT_FALSE(visible("Cups & Spoons"));
   save("16-units-end-of-list");
-  tap(150, 400);
+  open("Nuts & Fruit");
   TEST_ASSERT_TRUE(visible("Almonds"));
-  tap(100, 87);
-  TEST_ASSERT_TRUE(visible("Nuts & fruit"));  // the list is where it was left
-  TEST_ASSERT_FALSE(visible("Cups & spoons"));
+  back();
+  TEST_ASSERT_TRUE(visible("Nuts & Fruit"));  // the list is where it was left
+  TEST_ASSERT_FALSE(visible("Cups & Spoons"));
   home();
   TEST_ASSERT_TRUE(visible("Timer"));
-  tap(205, 387);
-  TEST_ASSERT_TRUE(visible("Cups & spoons"));  // a new visit starts at the top
-  tap(100, 87);  // the title of the top list leads to the launcher
+  tap(205, 336);
+  TEST_ASSERT_TRUE(visible("Cups & Spoons"));  // a new visit starts at the top
+  back();  // at the top, back leads to the launcher
   TEST_ASSERT_TRUE(visible("Timer"));
 }
 
@@ -329,6 +360,60 @@ static void test_idle_clock() {
   TEST_ASSERT_EQUAL_INT(Screens::NO_ALARM, Screens::nextAlarm());
 }
 
+// The settings the settings screen changes, as the portal would keep them.
+static struct { const char *key; int value; } store[] = {
+    {"alarm_vol", 75}, {"bright", 80}, {"dim", 25}, {"clock_min", 2}, {"off_min", 10}};
+static int &stored(const char *key) {
+  for (auto &s : store) {
+    if (strcmp(s.key, key) == 0) return s.value;
+  }
+  TEST_FAIL_MESSAGE(key);
+  return store[0].value;
+}
+
+static void test_settings() {
+  home();
+  tap(205, 460);  // the gear at the bottom
+  TEST_ASSERT_TRUE(visible("Settings") && visible("HomeNet") && visible("192.168.1.23"));
+  save("30-settings");
+
+  // A stepper cell holds the name, the value and the buttons "minus" and "plus".
+  const auto cellOf = [](const char *title) {
+    lv_obj_t *name = labelWith(title);
+    TEST_ASSERT_NOT_NULL_MESSAGE(name, title);
+    return lv_obj_get_parent(lv_obj_get_parent(name));
+  };
+  lv_obj_t *volume = cellOf("Volume");
+  tapOn(lv_obj_find_by_name(volume, "plus"));
+  TEST_ASSERT_EQUAL_INT(80, stored("alarm_vol"));
+  TEST_ASSERT_TRUE(visible("80 %"));
+  save("31-settings-sound");
+  Screens::settingChanged("alarm_vol", 40);  // changed in the portal
+  run(100);
+  TEST_ASSERT_TRUE(visible("40 %"));
+  tapOn(lv_obj_find_by_name(volume, "minus"));
+  TEST_ASSERT_EQUAL_INT(35, stored("alarm_vol"));
+
+  tapOn(lv_obj_find_by_name(cellOf("Switch off"), "plus"));
+  TEST_ASSERT_EQUAL_INT(15, stored("off_min"));
+  TEST_ASSERT_TRUE(visible("after 15 min"));
+  save("32-settings-screen");
+
+  // A network name too long for its space scrolls round.
+  strcpy(status.network, "FRITZ!Box 7590 Kitchen");
+  lv_obj_t *network = labelWith("HomeNet");
+  TEST_ASSERT_NOT_NULL(network);
+  lv_obj_scroll_to_view_recursive(network, LV_ANIM_OFF);
+  run(1500);
+  TEST_ASSERT_EQUAL_STRING("FRITZ!Box 7590 Kitchen", lv_label_get_text(network));
+  TEST_ASSERT_EQUAL_INT(LV_LABEL_LONG_MODE_SCROLL_CIRCULAR, lv_label_get_long_mode(network));
+  save("33-settings-long-network");
+  strcpy(status.network, "HomeNet");
+
+  tap(70, 95);  // Back
+  TEST_ASSERT_TRUE(visible("Timer"));
+}
+
 static void test_all_numerals() {
   home();
   tap(205, 170);
@@ -354,6 +439,8 @@ static void test_no_memory_is_lost() {
     run(100);
     Screens::showUnits();
     run(100);
+    Screens::showSettings();
+    run(100);
     Screens::showIdle(true);
     run(100);
     Screens::showIdle(false);
@@ -362,6 +449,11 @@ static void test_no_memory_is_lost() {
   printf("LVGL pool: %u of %u bytes used, %u at most\n", (unsigned)(after.total_size - after.free_size), (unsigned)after.total_size,
          (unsigned)after.max_used);
   TEST_ASSERT_UINT32_WITHIN(512, before.free_size, after.free_size);
+  // LVGL does not report a full pool: objects are just missing. The peak includes
+  // the buffers for drawing rounded clipped corners (up to 24 KB). The host pool is
+  // 128 KB for the board's 96 (8-byte pointers); the firmware shows the board's own
+  // peak in the portal's Device tab.
+  TEST_ASSERT_LESS_THAN_UINT32(after.total_size * 85 / 100, after.max_used);
 }
 
 int main(int, char **) {
@@ -383,10 +475,19 @@ int main(int, char **) {
 
   strcpy(status.clock, "14:32");
   status.battery = 82;
+  status.wifi = true;
+  strcpy(status.network, "HomeNet");
+  strcpy(status.address, "192.168.1.23");
+  strcpy(status.device, "82 %, charging");
+  strcpy(status.voltage, "4.01 V");
+  strcpy(status.uptime, "3 h 12 min");
+  status.firmware = "0.5.0";
   Screens::onOpenTimer = []() { lv_async_call([](void *) { Screens::showTimer(); }, nullptr); };
   Screens::onOpenUnits = []() { lv_async_call([](void *) { Screens::showUnits(); }, nullptr); };
   Screens::onHome = []() { lv_async_call([](void *) { Screens::showLauncher(); }, nullptr); };
+  Screens::onOpenSettings = []() { lv_async_call([](void *) { Screens::showSettings(); }, nullptr); };
   Screens::begin();
+  Screens::bindSettings([](const char *key) { return stored(key); }, [](const char *key, int value) { stored(key) = value; });
   Screens::showLauncher();
   run(200);
 
@@ -398,6 +499,7 @@ int main(int, char **) {
   RUN_TEST(test_units_lead_to_the_values);
   RUN_TEST(test_units_scrolling);
   RUN_TEST(test_idle_clock);
+  RUN_TEST(test_settings);
   RUN_TEST(test_all_numerals);
   RUN_TEST(test_no_memory_is_lost);
   return UNITY_END();

@@ -103,3 +103,4 @@ bool Sound::begin(EspBase &b) {
 
 void Sound::start() { ring(FOREVER, base->settings().getInt(VOLUME.key)); }
 void Sound::stop() { rounds = 0; }
+void Sound::test() { ring(2, base->settings().getInt(VOLUME.key)); }

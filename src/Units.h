@@ -54,8 +54,8 @@ struct Group {
 };
 template <uint8_t N>
 constexpr Group group(const char *name, const Food (&foods)[N]) { return {name, foods, N}; }
-inline constexpr Group GROUPS[] = {group("Flour & starch", FLOUR), group("Sugar & sweet", SUGAR),    group("Baking & salt", BAKING),
-                                   group("Dairy & fats", DAIRY),   group("Grains & pulses", GRAINS), group("Nuts & fruit", NUTS)};
+inline constexpr Group GROUPS[] = {group("Flour & Starch", FLOUR), group("Sugar & Sweet", SUGAR),    group("Baking & Salt", BAKING),
+                                   group("Dairy & Fats", DAIRY),   group("Grains & Pulses", GRAINS), group("Nuts & Fruit", NUTS)};
 
 // "130 g", "2.5 g", "0.8 g": whole grams from 5 up, halves from 1 up, tenths below.
 inline const char *grams(char (&out)[12], const Food &f, const Measure &m) {

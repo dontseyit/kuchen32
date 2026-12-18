@@ -1,7 +1,8 @@
-// The launcher, the timer and the units as apps of esp-base's framework. They only switch
+// The launcher, the timer, the units and the settings as apps of esp-base's framework. They only switch
 // screens (Screens.*). The service keeps the status bar fresh and rings the
 // alarm, whichever app is open.
 #include <EspBase.h>
+#include <esp_timer.h>
 #include <time.h>
 
 #include "Board.h"
@@ -34,6 +35,13 @@ class UnitsApp : public App {
 };
 REGISTER_APP(UnitsApp);
 
+class SettingsApp : public App {
+ public:
+  SettingsApp() : App({.id = "settings", .name = "Settings", .order = 30}) {}
+  void open(const String &) override { Screens::showSettings(); }
+};
+REGISTER_APP(SettingsApp);
+
 class StatusService : public App {
  public:
   StatusService() : App({.id = "status", .name = "Status bar and alarm", .tickHz = 10, .flags = AppHidden}) {}
@@ -43,7 +51,18 @@ class StatusService : public App {
     static AppManager *apps = &manager();
     Screens::onOpenTimer = []() { apps->push("timer"); };
     Screens::onOpenUnits = []() { apps->push("units"); };
+    Screens::onOpenSettings = []() { apps->push("settings"); };
     Screens::onHome = []() { apps->popToRoot(); };
+    Screens::onTestSound = []() { Sound::test(); };
+
+    // The settings screen and the portal change the same settings.
+    static EspBase *b = &base;
+    Screens::bindSettings([](const char *key) { return (int)b->settings().getInt(key); }, [](const char *key, int value) {
+      if (b->settings().getInt(key) == value) return;
+      String err;
+      if (!b->settings().set(key, String(value), err)) LOG_W("settings: %s", err.c_str());
+    });
+    base.settings().onChange([](const char *key) { Screens::settingChanged(key, (int)b->settings().getInt(key)); });
   }
 
   void tick(uint32_t) override {
@@ -56,8 +75,8 @@ class StatusService : public App {
     }
     s.battery = Board::batteryPercent();
     s.charging = Board::charging();
-    WifiManager &wifi = _base->wifi();
-    if (!wifi.isConnected() && wifi.apActive()) snprintf(s.notice, sizeof(s.notice), "WiFi setup: join\n%s", wifi.apSsid().c_str());
+    s.firmware = FW_VERSION;
+    slowFields(s);
     Screens::update(s);
 
     const bool ringing = Screens::ringing() >= 0;
@@ -69,7 +88,38 @@ class StatusService : public App {
   }
 
  private:
+  // Once a second is plenty for these, and the network name is read from flash.
+  void slowFields(Screens::Status &s) {
+    if (millis() - _slowAt >= 1000 || _slow.network[0] == '\0') {
+      _slowAt = millis();
+      WifiManager &wifi = _base->wifi();
+      _slow.wifi = wifi.isConnected();
+      strlcpy(_slow.network, wifi.staSsid().c_str(), sizeof(_slow.network));
+      strlcpy(_slow.address, wifi.localIP().toString().c_str(), sizeof(_slow.address));
+      const int mv = Board::batteryMillivolts();
+      if (s.battery < 0) {
+        snprintf(_slow.device, sizeof(_slow.device), "On USB");
+        snprintf(_slow.voltage, sizeof(_slow.voltage), "-");
+      } else {
+        snprintf(_slow.device, sizeof(_slow.device), "%d %%%s", s.battery, s.charging ? ", charging" : "");
+        snprintf(_slow.voltage, sizeof(_slow.voltage), "%d.%02d V", mv / 1000, mv % 1000 / 10);
+      }
+      const uint32_t minutes = (uint32_t)(esp_timer_get_time() / 60000000);  // 64 bit: millis() wraps after 49 days
+      if (minutes < 60) snprintf(_slow.uptime, sizeof(_slow.uptime), "%u min", (unsigned)minutes);
+      else if (minutes < 24 * 60) snprintf(_slow.uptime, sizeof(_slow.uptime), "%u h %u min", (unsigned)(minutes / 60), (unsigned)(minutes % 60));
+      else snprintf(_slow.uptime, sizeof(_slow.uptime), "%u d %u h", (unsigned)(minutes / 1440), (unsigned)(minutes / 60 % 24));
+    }
+    s.wifi = _slow.wifi;
+    memcpy(s.network, _slow.network, sizeof(s.network));
+    memcpy(s.address, _slow.address, sizeof(s.address));
+    memcpy(s.device, _slow.device, sizeof(s.device));
+    memcpy(s.voltage, _slow.voltage, sizeof(s.voltage));
+    memcpy(s.uptime, _slow.uptime, sizeof(s.uptime));
+  }
+
   EspBase *_base = nullptr;
   bool _ringing = false;
+  Screens::Status _slow;
+  uint32_t _slowAt = 0;
 };
 REGISTER_APP(StatusService);

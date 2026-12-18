@@ -1,0 +1,71 @@
+<!-- Settings, after Apple's Human Interface Guidelines (dark mode): a navigation bar with
+     a back button and a centred title, then inset grouped cards on black.
+     The back button leads home (ui_go_home), "Test sound" beeps (ui_test_sound). -->
+<screen>
+	<view scrollable="false" style_bg_color="0x000000" style_bg_opa="100%" style_pad_all="0">
+		<!-- The top bar leads to the launcher -->
+		<status_bar x="0" y="8" clickable="true" style_text_color="{color_sand}" style_text_font="font_bar">
+			<event_cb callback="ui_go_home" />
+		</status_bar>
+
+		<!-- Navigation bar -->
+		<lv_obj y="{bar_height + 8}" width="100%" height="{title_height}" scrollable="false" clickable="false"
+			style_bg_opa="0" style_border_width="0" style_pad_all="0">
+			<lv_obj name="back" align="left_mid" x="24" width="content" height="content" flex_flow="row" scrollable="false" ext_click_area="16"
+				style_bg_opa="0" style_border_width="0" style_pad_all="0" style_pad_column="6" style_opa-pressed="50%"
+				style_text_color="{color_ios_tint}" style_text_font="font_ios_body">
+				<event_cb callback="ui_go_home" />
+				<!-- Font Awesome's chevron, U+F053 -->
+				<lv_label text="" />
+				<lv_label text="Back" />
+			</lv_obj>
+			<lv_label align="center" text="Settings" style_text_font="font_ios_title" style_text_color="{color_ios_label}" />
+		</lv_obj>
+
+		<lv_obj name="list" y="{bar_height + 8 + title_height}" width="100%" height="{502 - bar_height - 8 - title_height}"
+			flex_flow="column" scroll_dir="ver" scrollbar_mode="off"
+			style_bg_opa="0" style_border_width="0" style_pad_all="0" style_pad_bottom="60" style_pad_row="0" style_flex_cross_place="center">
+
+			<lv_label text="WIFI"><style name="style_ios_header" /></lv_label>
+			<lv_obj scrollable="false" clickable="false" flex_flow="column">
+				<style name="style_ios_card" />
+				<info_row title="Network" value="{subject_wifi_network}" />
+				<info_row title="Address" value="{subject_wifi_address}" separator="false" />
+			</lv_obj>
+
+			<lv_label text="DEVICE"><style name="style_ios_header" /></lv_label>
+			<lv_obj scrollable="false" clickable="false" flex_flow="column">
+				<style name="style_ios_card" />
+				<info_row title="Battery" value="{subject_battery_details}" />
+				<info_row title="Voltage" value="{subject_battery_voltage}" />
+				<info_row title="Firmware" value="{subject_firmware}" />
+				<info_row title="Running for" value="{subject_uptime}" separator="false" />
+			</lv_obj>
+
+			<lv_label text="SOUND"><style name="style_ios_header" /></lv_label>
+			<lv_obj scrollable="false" clickable="false" flex_flow="column">
+				<style name="style_ios_card" />
+				<stepper title="Volume" value="subject_volume" step="5" format="%d %%" />
+				<!-- An action cell: blue text, the whole cell is the button -->
+				<lv_obj name="test_sound" width="100%" height="64" scrollable="false"
+					style_bg_color="{color_ios_card_pressed}" style_bg_opa="0" style_bg_opa-pressed="100%" style_border_width="0" style_radius="0"
+					style_pad_left="{ios_inset}">
+					<event_cb callback="ui_test_sound" />
+					<lv_label align="left_mid" text="Test sound" style_text_font="font_ios_body" style_text_color="{color_ios_tint}" />
+				</lv_obj>
+			</lv_obj>
+
+			<lv_label text="SCREEN"><style name="style_ios_header" /></lv_label>
+			<lv_obj scrollable="false" clickable="false" flex_flow="column">
+				<style name="style_ios_card" />
+				<stepper title="Brightness" value="subject_brightness" step="10" format="%d %%" />
+				<stepper title="Dimmed" value="subject_dimmed" step="5" format="%d %%" />
+				<stepper title="Idle clock" value="subject_clock_min" step="1" format="after %d min" />
+				<stepper title="Switch off" value="subject_off_min" step="5" format="after %d min" separator="false" />
+			</lv_obj>
+			<lv_label text="Switching off only happens on battery. Changes here also change the web portal's settings.">
+				<style name="style_ios_footer" />
+			</lv_label>
+		</lv_obj>
+	</view>
+</screen>

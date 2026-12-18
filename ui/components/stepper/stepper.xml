@@ -1,0 +1,41 @@
+<!-- A cell that changes a number, iOS style: the name and the value left, a stepper (minus | plus) right.
+     The subject's min_value and max_value keep it in range. -->
+<component>
+	<api>
+		<prop name="title" type="string" default="" help="What the number is" />
+		<prop name="value" type="subject" help="Int subject the stepper changes" />
+		<prop name="step" type="int" default="1" help="How much one press adds or takes away" />
+		<prop name="format" type="string" default="%d" help="How the number is shown, printf style, e.g. %d min" />
+		<prop name="separator" type="bool" default="true" help="A line under the cell: false for the last cell of a card" />
+	</api>
+	<view extends="lv_obj" width="100%" height="96" scrollable="false" clickable="false"
+		style_bg_opa="0" style_radius="0" style_pad_top="0" style_pad_bottom="0" style_pad_left="{ios_inset}" style_pad_right="{ios_inset}"
+		style_border_side="bottom" style_border_color="{color_ios_separator}" style_border_width="{separator ? 1 : 0}">
+		<lv_obj align="left_mid" width="content" height="content" flex_flow="column" scrollable="false" clickable="false"
+			style_bg_opa="0" style_border_width="0" style_pad_all="0" style_pad_row="2">
+			<lv_label text="{title}" style_text_font="font_ios_body" style_text_color="{color_ios_label}" />
+			<lv_label bind_text="{value}" bind_text-fmt="{format}" style_text_font="font_ios_detail" style_text_color="{color_ios_secondary}" />
+		</lv_obj>
+		<!-- The stepper: one capsule, two halves -->
+		<lv_obj align="right_mid" width="152" height="56" flex_flow="row" scrollable="false" clickable="false"
+			style_radius="28" style_clip_corner="true" style_bg_color="{color_ios_fill}" style_bg_opa="100%" style_border_width="0"
+			style_pad_all="0" style_pad_column="0" style_flex_cross_place="center" style_text_color="{color_ios_label}">
+			<lv_obj name="minus" width="75" height="100%" scrollable="false"
+				style_bg_color="{color_ios_fill_pressed}" style_bg_opa="0" style_bg_opa-pressed="100%" style_border_width="0" style_radius="0">
+				<subject_increment_event subject="{value}" step="{0 - step}" />
+				<!-- Font Awesome's minus, U+F068 -->
+				<lv_label align="center" text="" style_text_font="font_ios_icons" />
+			</lv_obj>
+			<lv_obj width="2" height="28" clickable="false" style_bg_color="{color_ios_fill_pressed}" style_bg_opa="100%" style_border_width="0" style_radius="0" />
+			<lv_obj name="plus" width="75" height="100%" scrollable="false"
+				style_bg_color="{color_ios_fill_pressed}" style_bg_opa="0" style_bg_opa-pressed="100%" style_border_width="0" style_radius="0">
+				<subject_increment_event subject="{value}" step="{step}" />
+				<!-- Font Awesome's plus, U+F067 -->
+				<lv_label align="center" text="" style_text_font="font_ios_icons" />
+			</lv_obj>
+		</lv_obj>
+	</view>
+	<previews>
+		<preview name="default" width="378" style_bg_color="0x1C1C1E" style_bg_opa="100%" />
+	</previews>
+</component>

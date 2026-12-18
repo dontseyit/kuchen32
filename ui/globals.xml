@@ -1,0 +1,104 @@
+<globals>
+	<!-- kuchen32: a kitchen device on the wall, read from a distance, used with messy hands.
+	     Bauhaus: solid shapes on black. Reference constants as {name}. -->
+	<consts>
+		<!-- "Retrotronic DX" palette (lospec.com). Sand is the ink; it is too weak on
+		     red (2.9:1), so red never carries text. Black is not in the palette:
+		     black AMOLED pixels are off. -->
+		<color name="color_black" value="0x000000" help="Background" />
+		<color name="color_sand" value="0xD1BFB0" help="Text and light shapes" />
+		<color name="color_sage" value="0x7A9C96" help="Start, the Units tile, secondary text" />
+		<color name="color_steel" value="0x486B7F" help="Time left on the timer's disc" />
+		<color name="color_slate" value="0x444760" help="The Timer tile" />
+		<color name="color_plum" value="0x392B35" help="Inactive parts, dark shapes" />
+		<color name="color_wine" value="0x713F52" help="Reset" />
+		<color name="color_red" value="0xBB474F" help="Accent only, never under text" />
+		<color name="color_slate_pressed" value="0x626370" help="The Timer tile while pressed" />
+		<color name="color_sage_pressed" value="0x7D8E8B" help="The Units tile while pressed" />
+
+		<int name="corner" value="10" help="Corner radius of tiles and buttons" />
+		<int name="edge" value="8" help="Space between the screen edge and the tiles" />
+		<int name="bar_height" value="56" help="Height of the top bar" />
+		<int name="bar_inset" value="36" help="Inset of the top bar's texts, clear of the round corners" />
+		<int name="tile_width" value="394" help="410 minus two edges" />
+		<int name="tile_height" value="213" help="Two tiles and their gap fill the space under the bar" />
+		<int name="icon_size" value="116" help="Icons on the launcher tiles" />
+		<int name="title_height" value="62" help="Height of a screen's title, which leads back" />
+
+		<!-- Settings follows Apple's Human Interface Guidelines, dark mode: inset grouped
+		     lists on black. Apple's system colors, Inter in place of SF Pro (SF Pro may
+		     only be used on Apple products). -->
+		<color name="color_ios_card" value="0x1C1C1E" help="Grouped cell background (secondarySystemGroupedBackground)" />
+		<color name="color_ios_card_pressed" value="0x2C2C2E" help="A cell while pressed" />
+		<color name="color_ios_separator" value="0x38383A" help="Line between cells (opaqueSeparator)" />
+		<color name="color_ios_label" value="0xFFFFFF" help="Primary text (label)" />
+		<color name="color_ios_secondary" value="0x98989F" help="Values, headers, footers (secondaryLabel)" />
+		<color name="color_ios_tint" value="0x0A84FF" help="Actions and the back button (systemBlue)" />
+		<color name="color_ios_chevron" value="0x5A5A5E" help="The chevron of a row that leads on (tertiaryLabel)" />
+		<color name="color_ios_fill" value="0x3A3A3C" help="The stepper's background (tertiarySystemFill)" />
+		<color name="color_ios_fill_pressed" value="0x545458" help="A stepper half while pressed, and its divider" />
+		<int name="ios_card_width" value="378" help="410 minus 16 on each side" />
+		<int name="ios_inset" value="20" help="Text inset inside a cell" />
+	</consts>
+
+	<!-- Written by the firmware (src/Screens.cpp), shown by the screens -->
+	<subjects>
+		<string name="subject_clock" value="14:32" help="Local time, HH:MM; --:-- until it is known" />
+		<string name="subject_battery" value="82%" help="Battery percentage, or USB without a battery" />
+		<int name="subject_charging" value="0" min_value="0" max_value="1" help="1 while the battery charges" />
+		<int name="subject_wifi_connected" value="1" min_value="0" max_value="1" help="1 while connected to a network: the WiFi icon is sand, else red" />
+		<string name="subject_wifi_network" value="HomeNet" help="Name of the network, or Not connected" />
+		<string name="subject_wifi_address" value="192.168.1.23" help="IP address on the network, or a dash" />
+		<string name="subject_battery_details" value="82 %, charging" help="Battery level and whether it charges, or On USB" />
+		<string name="subject_battery_voltage" value="4.01 V" help="Battery voltage, or a dash" />
+		<string name="subject_firmware" value="0.5.0" help="Firmware version" />
+		<string name="subject_uptime" value="3 h 12 min" help="Time since the last start" />
+		<int name="subject_timers_running" value="0" min_value="0" max_value="2" help="How many timers have time on them" />
+		<!-- The timer screen shows one timer; the firmware writes these for it -->
+		<int name="subject_timer_running" value="0" min_value="0" max_value="1" help="1 while the shown timer counts down: Pause instead of Start, no + buttons" />
+		<int name="subject_timer_empty" value="0" min_value="0" max_value="1" help="1 while the shown timer is at 0:00: no Reset, no Start" />
+		<string name="subject_timer_other_number" value="2" help="Number of the other timer" />
+		<string name="subject_timer_other_time" value="00:00" help="Time left on the other timer" />
+		<string name="subject_units_title" value="Units" help="Title of the Units screen: Units, a category or an ingredient" />
+		<string name="subject_timer_times" value="05:12" help="Time left of each timer with time on it, one per line" />
+
+		<!-- Settings: the firmware keeps them equal to the portal's settings of the same meaning -->
+		<int name="subject_volume" value="75" min_value="0" max_value="100" help="Alarm volume in % (portal: alarm_vol)" />
+		<int name="subject_brightness" value="80" min_value="10" max_value="100" help="Brightness in % (portal: bright)" />
+		<int name="subject_dimmed" value="25" min_value="5" max_value="100" help="Brightness when dimmed, in % (portal: dim)" />
+		<int name="subject_clock_min" value="2" min_value="1" max_value="60" help="Minutes without touch until the idle clock (portal: clock_min)" />
+		<int name="subject_off_min" value="10" min_value="1" max_value="240" help="Minutes until it switches off on battery (portal: off_min)" />
+	</subjects>
+
+	<!-- Montserrat Medium, as LVGL's built-in fonts; FontAwesome for the charging bolt -->
+	<fonts>
+		<!-- Font Awesome glyphs. 28: bolt, WiFi. 36: back, gear, play, plus, minus -->
+		<bin name="font_symbols" src_path="fonts/FontAwesome5.ttf" size="28" bpp="4" range="0xF0E7,0xF1EB,0xF04B,0xF04C,0xF04D" as_file="false" />
+		<bin name="font_icons" src_path="fonts/FontAwesome5.ttf" size="36" bpp="4" range="0xF013" as_file="false" />
+		<bin name="font_ios_icons" src_path="fonts/FontAwesome5.ttf" size="30" bpp="4" range="0xF053,0xF054,0xF067,0xF068" as_file="false" />
+		<bin name="font_small" src_path="fonts/Montserrat-Medium.ttf" size="20" bpp="4" range="0x20-0x7F" as_file="false" />
+		<bin name="font_bar" src_path="fonts/Montserrat-Medium.ttf" size="28" bpp="4" range="0x20-0x7F" as_file="false"
+			lv_fallback="font_symbols_data" />
+		<bin name="font_value" src_path="fonts/Montserrat-Medium.ttf" size="36" bpp="4" range="0x20-0x7F" as_file="false"
+			lv_fallback="font_icons_data" />
+		<bin name="font_title" src_path="fonts/Montserrat-Medium.ttf" size="42" bpp="4" range="0x20-0x7F" as_file="false" />
+		<!-- Inter for Settings: body 30 (iOS 17 pt), details 26, headers and footers 22, title 32 semibold -->
+		<bin name="font_ios_body" src_path="fonts/Inter-Regular.ttf" size="30" bpp="4" range="0x20-0x7F" as_file="false"
+			lv_fallback="font_ios_icons_data" />
+		<bin name="font_ios_detail" src_path="fonts/Inter-Regular.ttf" size="26" bpp="4" range="0x20-0x7F" as_file="false" />
+		<bin name="font_ios_small" src_path="fonts/Inter-Regular.ttf" size="22" bpp="4" range="0x20-0x7F" as_file="false" />
+		<bin name="font_ios_title" src_path="fonts/Inter-SemiBold.ttf" size="32" bpp="4" range="0x20-0x7F" as_file="false" />
+	</fonts>
+
+	<styles>
+		<style name="style_screen" bg_color="{color_black}" bg_opa="100%" text_color="{color_sand}" text_font="font_bar" pad_all="0" />
+		<!-- A plain area: no background, no border, no padding -->
+		<style name="style_bare" bg_opa="0" border_width="0" pad_all="0" radius="0" />
+		<style name="style_tile" radius="{corner}" bg_opa="100%" border_width="0" pad_all="0" pad_left="26" pad_column="28" />
+		<!-- Settings, Apple style -->
+		<style name="style_ios_card" width="{ios_card_width}" height="content" radius="20" clip_corner="true" bg_color="{color_ios_card}" bg_opa="100%"
+			border_width="0" pad_all="0" pad_row="0" />
+		<style name="style_ios_header" width="100%" pad_left="36" pad_top="26" pad_bottom="8" text_font="font_ios_small" text_color="{color_ios_secondary}" />
+		<style name="style_ios_footer" width="100%" pad_left="36" pad_right="36" pad_top="8" text_font="font_ios_small" text_color="{color_ios_secondary}" />
+	</styles>
+</globals>

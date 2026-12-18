@@ -1,0 +1,15 @@
+<!-- The Timer tile's icon: a sand disc with a red quarter from 12 to 3 o'clock and a plum hub -->
+<component>
+	<view extends="lv_obj" width="{icon_size}" height="{icon_size}" scrollable="false" clickable="false"
+		style_radius="9999" style_bg_color="{color_sand}" style_bg_opa="100%" style_border_width="0" style_pad_all="0">
+		<!-- A background arc as wide as the radius is a filled wedge. 0 degrees is 3 o'clock, clockwise -->
+		<lv_arc width="100%" height="100%" align="center" bg_start_angle="270" bg_end_angle="360" clickable="false"
+			style_pad_all="0" style_bg_opa="0" style_arc_width="58" style_arc_color="{color_red}" style_arc_rounded="false"
+			style_arc_opa-indicator="0" style_bg_opa-knob="0" style_pad_all-knob="0" />
+		<lv_obj align="center" width="16" height="16" clickable="false"
+			style_radius="9999" style_bg_color="{color_plum}" style_bg_opa="100%" style_border_width="0" />
+	</view>
+	<previews>
+		<preview name="on_slate" width="160" height="160" style_bg_color="0x444760" style_bg_opa="100%" style_pad_all="22" />
+	</previews>
+</component>

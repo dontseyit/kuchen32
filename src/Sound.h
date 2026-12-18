@@ -11,5 +11,7 @@ bool begin(espbase::EspBase &base);
 // Loop task only (the codec shares the I2C bus). Beeps until stop(); neither blocks.
 void start();
 void stop();
+// Two rounds of the alarm at the set volume.
+void test();
 
 }  // namespace Sound

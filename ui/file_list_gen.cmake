@@ -1,0 +1,25 @@
+list(
+  APPEND
+  LV_EDITOR_PROJECT_SOURCES
+  ${CMAKE_CURRENT_LIST_DIR}/components/cup_icon/cup_icon_gen.c
+  ${CMAKE_CURRENT_LIST_DIR}/components/dial_icon/dial_icon_gen.c
+  ${CMAKE_CURRENT_LIST_DIR}/components/info_row/info_row_gen.c
+  ${CMAKE_CURRENT_LIST_DIR}/components/status_bar/status_bar_gen.c
+  ${CMAKE_CURRENT_LIST_DIR}/components/stepper/stepper_gen.c
+  ${CMAKE_CURRENT_LIST_DIR}/fonts/font_bar_data.c
+  ${CMAKE_CURRENT_LIST_DIR}/fonts/font_icons_data.c
+  ${CMAKE_CURRENT_LIST_DIR}/fonts/font_ios_body_data.c
+  ${CMAKE_CURRENT_LIST_DIR}/fonts/font_ios_detail_data.c
+  ${CMAKE_CURRENT_LIST_DIR}/fonts/font_ios_icons_data.c
+  ${CMAKE_CURRENT_LIST_DIR}/fonts/font_ios_small_data.c
+  ${CMAKE_CURRENT_LIST_DIR}/fonts/font_ios_title_data.c
+  ${CMAKE_CURRENT_LIST_DIR}/fonts/font_small_data.c
+  ${CMAKE_CURRENT_LIST_DIR}/fonts/font_symbols_data.c
+  ${CMAKE_CURRENT_LIST_DIR}/fonts/font_title_data.c
+  ${CMAKE_CURRENT_LIST_DIR}/fonts/font_value_data.c
+  ${CMAKE_CURRENT_LIST_DIR}/screens/launcher_gen.c
+  ${CMAKE_CURRENT_LIST_DIR}/screens/settings_gen.c
+  ${CMAKE_CURRENT_LIST_DIR}/screens/timer_gen.c
+  ${CMAKE_CURRENT_LIST_DIR}/screens/units_gen.c
+  ${CMAKE_CURRENT_LIST_DIR}/ui_gen.c
+  ${CMAKE_CURRENT_LIST_DIR}/ui.c)

@@ -1,4 +1,4 @@
-// The launcher, the timer, the units, the idle clock and the alarm. LVGL only, no Arduino and no board:
+// The launcher, the timer, the units, the settings, the idle clock and the alarm. LVGL only, no Arduino and no board:
 // the host test (test/test_screens) taps through this same code.
 #pragma once
 
@@ -13,20 +13,35 @@ struct Status {
   char clock[6] = "--:--";  // HH:MM
   int battery = -1;         // percent, -1 = no battery
   bool charging = false;    // shows a bolt on the left of the percentage
-  char notice[64] = "";     // shown on the launcher, for example how to join the WiFi
+  bool wifi = false;        // connected to a network
+  char network[33] = "";    // its name
+  char address[16] = "";    // the device's address on it
+  char device[48] = "";     // battery level and charging
+  char voltage[12] = "";    // battery voltage
+  char uptime[24] = "";
+  const char *firmware = "";
 };
 
 extern Countdown timers[2];
 // Navigation between apps belongs to the app framework: set these before begin().
 extern void (*onOpenTimer)();
 extern void (*onOpenUnits)();
+extern void (*onOpenSettings)();
 extern void (*onHome)();
+extern void (*onTestSound)();
 
 // Once, after the display exists.
 void begin();
 void showLauncher();
 void showTimer();
 void showUnits();  // from the list of categories
+void showSettings();
+
+// The settings screen changes these settings (keys of the portal): alarm_vol,
+// bright, dim, clock_min, off_min. get reads one, set stores one; both are called
+// on the loop task. A change made elsewhere comes back through settingChanged().
+void bindSettings(int (*get)(const char *key), void (*set)(const char *key, int value));
+void settingChanged(const char *key, int value);
 // One level up in the units. false = it is at the top already.
 bool unitsBack();
 // About ten times a second: refreshes the visible screen and opens the alarm.

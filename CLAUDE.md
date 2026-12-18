@@ -16,7 +16,8 @@ Setup in `platformio.ini`:
 
 - pioarduino 55.03.311 (Arduino core 3.3.11).
 - No board manifest exists: `esp32-c6-devkitc-1` overridden to 16 MB flash, two 3 MB OTA slots + 9.9 MB FAT.
-- Drivers, LVGL 9.3, `lv_conf.h` and `pin_config.h` come from `examples/libraries` via `lib_extra_dirs`. They are the vendor-shipped versions; do not edit them. The sketches in `examples/` are manufacturer reference code.
+- LVGL 9.6.1 from the PlatformIO registry, configured by `include/lv_conf.h` (the 9.6.1 template, content enabled, the Montserrat sizes in use). LVGL Pro Editor needs 9.4 or newer.
+- Drivers and `pin_config.h` come from `examples/libraries`, linked one by one in `lib_deps` (that folder also holds the vendor's LVGL 9.3, which must not be pulled in). They are the vendor-shipped versions; do not edit them. The sketches in `examples/` are manufacturer reference code.
 
 ## Stack
 
@@ -24,6 +25,20 @@ Setup in `platformio.ini`:
 - Everything runs cooperatively from `loop()` through `base.loop()`. Nothing in the loop may block.
 - Console commands are added with `base.console().addCommand()` and run on the loop task. They work in the web portal and on the serial port.
 - `Serial` is USB-Serial/JTAG. `Serial.setTxTimeoutMs(0)` is required, or the loop stalls with no host attached. Log lines from early boot are lost until the host connects.
+
+## Screens from LVGL Pro Editor (`ui/`)
+
+- `ui/` is an LVGL Pro Editor project (LVGL 9.6.0 schema, 410 x 502). The user designs in the editor and exports; `ui/AGENTS.md` is the editor's guide to its XML. Read it before writing XML.
+- Exported files ending in `_gen.c`/`_gen.h` are rewritten on every export: never edit them. `ui/library.json` makes PlatformIO compile the exported C and nothing else in `ui/` (not `sim/`, not `tests/`).
+- The firmware talks to the screens through the subjects in `ui/globals.xml` (it writes them) and the `event_cb` callbacks (it defines them, with C linkage).
+- Check XML with the CLI: `lvglpro validate ui` works without signing in for up to 10 XML files. Generating C needs `lvglpro login` or the editor's export (Ctrl+E).
+- Migration, one screen at a time. Done: launcher, timer, Settings and Units (`ui/screens/*.xml`). Still built by hand in `src/Screens.cpp`: the alarm and the idle screen, both on `lv_layer_top()`.
+- The timer screen has two areas the firmware fills: `digits` (it draws the numerals in the area's text color) and `disc` (it moves the edge between plum and steel). The sample inside `digits` is for the editor's preview.
+- The CLI checks at most 10 XML files without signing in, and the project has more: to check a change, copy `project.xml`, `globals.xml`, `fonts/` and the changed files with what they use into a scratch folder and validate that.
+- Settings and Units follow Apple's Human Interface Guidelines (dark mode, inset grouped cards, Inter in place of SF Pro). Units' list is filled by the firmware from `src/Units.h` with `info_row` cells (`link="true"` for rows that lead on); the rows in `units.xml` are samples for the editor's preview.
+- Every view is a screen of its own: `loadScreen()` shows it and deletes the one before. The idle screen and the alarm are on `lv_layer_top()` and cover any of them.
+- `ui_init()` sets LVGL's simple theme; the hand-built views style everything themselves.
+- A name in `ui/globals.xml` becomes an upper-case macro in `ui_gen.h` (`corner` → `CORNER`): do not use those names in C++.
 
 ## Structure
 
@@ -38,7 +53,7 @@ Setup in `platformio.ini`:
 
 ## Hardware facts
 
-- **RAM:** no PSRAM. About 170 KB heap is free with WiFi AP and LVGL (64 KB pool) running. A full framebuffer does not fit, so LVGL renders in partial mode with a 20-line buffer.
+- **RAM:** no PSRAM. LVGL has a 96 KB pool (`LV_MEM_SIZE`); about 170 KB heap was free with a 64 KB pool, so expect about 138 KB now. A full LVGL pool fails silently: objects are just missing. `test_no_memory_is_lost` keeps 15 % of it free. A full framebuffer does not fit, so LVGL renders in partial mode with a 20-line buffer.
 - **Flash:** any sector erase (filesystem write, NVS commit) stops every task for tens of milliseconds. The 9.9 MB `ffat` partition holds leftover raw data from the old ride log and no filesystem; `FFat.begin(true)` formats it on first mount.
 - **Display (CO5300, QSPI):** column offset 22. Redraw areas must be full width and cover even row pairs, or the panel shows artifacts.
 - **Touch (FT3168):**

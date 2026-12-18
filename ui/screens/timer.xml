@@ -1,0 +1,266 @@
+<!-- The timer: one of two timers, set with the four corners, started and reset below.
+     The firmware fills two areas: "digits" (it draws the large numerals, in the area's text
+     color) and "disc" (it moves the edge between plum and steel as the time runs out).
+     Taps: ui_timer_add (user_data = seconds), ui_timer_reset, ui_timer_toggle (start or pause),
+     ui_timer_switch (to the other timer). The top bar leads to the launcher (ui_go_home). -->
+<screen>
+	<view scrollable="false">
+		<style name="style_screen" />
+		<!-- The top bar leads to the launcher -->
+		<status_bar x="0" y="8" clickable="true">
+			<event_cb callback="ui_go_home" />
+		</status_bar>
+
+		<!-- The four corners add time. Black on black: only a press shows a quarter, behind the disc -->
+		<lv_obj
+			name="add_10_min"
+			x="0"
+			width="205"
+			height="162"
+			flex_flow="column"
+			scrollable="false"
+			hidden="{subject_timer_running == 1}"
+			style_radius="{corner}"
+			style_bg_color="{color_slate}"
+			style_bg_opa="0"
+			style_bg_opa-pressed="100%"
+			style_border_width="0"
+			style_pad_left="30"
+			style_pad_right="30"
+			style_pad_top="10"
+			style_pad_bottom="10"
+			style_pad_row="0"
+			style_flex_main_place="start"
+			style_flex_cross_place="start"
+			style_flex_track_place="start"
+			y="70"
+		>
+			<event_cb callback="ui_timer_add" user_data="600" />
+			<lv_label text="+10" style_text_font="font_title" />
+			<lv_label text="min" style_text_font="font_small" />
+		</lv_obj>
+		<lv_obj
+			name="add_5_min"
+			x="205"
+			y="70"
+			width="205"
+			height="162"
+			flex_flow="column"
+			scrollable="false"
+			hidden="{subject_timer_running == 1}"
+			style_radius="{corner}"
+			style_bg_color="{color_slate}"
+			style_bg_opa="0"
+			style_bg_opa-pressed="100%"
+			style_border_width="0"
+			style_pad_left="30"
+			style_pad_right="30"
+			style_pad_top="10"
+			style_pad_bottom="10"
+			style_pad_row="0"
+			style_flex_main_place="start"
+			style_flex_cross_place="end"
+			style_flex_track_place="end"
+		>
+			<event_cb callback="ui_timer_add" user_data="300" />
+			<lv_label text="+5" style_text_font="font_title" />
+			<lv_label text="min" style_text_font="font_small" />
+		</lv_obj>
+		<lv_obj
+			name="add_1_min"
+			x="0"
+			y="230"
+			width="205"
+			height="162"
+			flex_flow="column"
+			scrollable="false"
+			hidden="{subject_timer_running == 1}"
+			style_radius="{corner}"
+			style_bg_color="{color_slate}"
+			style_bg_opa="0"
+			style_bg_opa-pressed="100%"
+			style_border_width="0"
+			style_pad_left="30"
+			style_pad_right="30"
+			style_pad_top="10"
+			style_pad_bottom="10"
+			style_pad_row="0"
+			style_flex_main_place="end"
+			style_flex_cross_place="start"
+			style_flex_track_place="start"
+		>
+			<event_cb callback="ui_timer_add" user_data="60" />
+			<lv_label text="+1" style_text_font="font_title" />
+			<lv_label text="min" style_text_font="font_small" />
+		</lv_obj>
+		<lv_obj
+			name="add_30_sec"
+			x="205"
+			y="230"
+			width="205"
+			height="162"
+			flex_flow="column"
+			scrollable="false"
+			hidden="{subject_timer_running == 1}"
+			style_radius="{corner}"
+			style_bg_color="{color_slate}"
+			style_bg_opa="0"
+			style_bg_opa-pressed="100%"
+			style_border_width="0"
+			style_pad_left="30"
+			style_pad_right="30"
+			style_pad_top="10"
+			style_pad_bottom="10"
+			style_pad_row="0"
+			style_flex_main_place="end"
+			style_flex_cross_place="end"
+			style_flex_track_place="end"
+		>
+			<event_cb callback="ui_timer_add" user_data="30" />
+			<lv_label text="+30" style_text_font="font_title" />
+			<lv_label text="sec" style_text_font="font_small" />
+		</lv_obj>
+
+		<!-- Time: plum, drained to steel by the firmware as it runs out (both stops at one height make a hard edge) -->
+		<lv_obj
+			name="disc"
+			x="90"
+			y="118"
+			width="230"
+			height="230"
+			scrollable="false"
+			clickable="false"
+			style_radius="9999"
+			style_bg_color="{color_plum}"
+			style_bg_opa="100%"
+			style_border_width="0"
+			style_bg_grad_color="{color_steel}"
+			style_bg_grad_dir="ver"
+			style_bg_main_stop="255"
+			style_bg_grad_stop="255"
+		/>
+
+		<!-- The firmware draws the numerals here, in this text color. The label is a sample for the preview -->
+		<lv_obj
+			name="digits"
+			x="17"
+			y="180"
+			width="376"
+			height="104"
+			scrollable="false"
+			clickable="false"
+			style_bg_opa="0"
+			style_border_width="0"
+			style_pad_all="0"
+			style_text_color="{color_sand}"
+		>
+			<lv_label
+				align="center"
+				text="05:30"
+				style_text_font="font_title"
+			/>
+		</lv_obj>
+
+		<!-- The other timer: its number and time; a tap switches to it -->
+		<lv_obj
+			name="other_timer"
+			x="133"
+			y="64"
+			width="144"
+			height="44"
+			flex_flow="row"
+			scrollable="false"
+			style_bg_color="{color_slate}"
+			style_bg_color-pressed="{color_slate}"
+			style_bg_opa="100%"
+			style_border_width="0"
+			style_pad_all="0"
+			style_pad_column="10"
+			style_flex_main_place="center"
+			style_flex_cross_place="center"
+			style_flex_track_place="center"
+			style_arc_rounded="true"
+			style_radius="20"
+		>
+			<event_cb callback="ui_timer_switch" />
+			<lv_obj
+				width="30"
+				height="30"
+				scrollable="false"
+				clickable="false"
+				style_radius="9999"
+				style_bg_color="{color_sand}"
+				style_bg_opa="100%"
+				style_border_width="0"
+				style_pad_all="0"
+			>
+				<lv_label
+					align="center"
+					text="{subject_timer_other_number}"
+					style_text_font="font_small"
+					style_text_color="{color_plum}"
+				/>
+			</lv_obj>
+			<lv_label text="{subject_timer_other_time}" width="86" />
+		</lv_obj>
+
+		<!-- Reset: the square -->
+		<lv_obj
+			name="reset"
+			x="35"
+			y="395"
+			height="80"
+			scrollable="false"
+			hidden="{subject_timer_empty == 1}"
+			style_radius="36"
+			style_bg_color="{color_wine}"
+			style_bg_color-pressed="{color_plum}"
+			style_bg_opa="100%"
+			style_border_width="0"
+			style_text_color="{color_sand}"
+			width="110"
+		>
+			<event_cb callback="ui_timer_reset" />
+			<!-- Font Awesome's stop, U+F04D -->
+			<lv_label align="center" text="" />
+		</lv_obj>
+
+		<!-- Start or Pause: the triangle or the bars -->
+		<lv_obj
+			name="start_pause"
+			x="150"
+			y="395"
+			width="230"
+			height="80"
+			flex_flow="row"
+			scrollable="false"
+			hidden="{subject_timer_empty == 1}"
+			style_bg_color="{color_sage}"
+			style_bg_color-pressed="{color_sage_pressed}"
+			style_bg_opa="100%"
+			style_border_width="0"
+			style_pad_all="0"
+			style_pad_column="14"
+			style_flex_main_place="center"
+			style_flex_cross_place="center"
+			style_flex_track_place="center"
+			style_text_color="{color_black}"
+			style_radius="36"
+		>
+			<event_cb callback="ui_timer_toggle" />
+			<!-- Font Awesome's play and pause, U+F04B and U+F04C -->
+			<lv_label text="" hidden="{subject_timer_running == 1}" />
+			<lv_label text="" hidden="{subject_timer_running == 0}" />
+			<lv_label
+				text="Start"
+				hidden="{subject_timer_running == 1}"
+				style_text_font="font_value"
+			/>
+			<lv_label
+				text="Pause"
+				hidden="{subject_timer_running == 0}"
+				style_text_font="font_value"
+			/>
+		</lv_obj>
+	</view>
+</screen>

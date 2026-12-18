@@ -1,0 +1,54 @@
+<!-- The top line of every screen: clock and WiFi left, battery right -->
+<component>
+	<view
+		extends="lv_obj"
+		width="100%"
+		height="{bar_height}"
+		scrollable="false"
+		clickable="false"
+		style_pad_left="{bar_inset}"
+		style_pad_right="{bar_inset}"
+	>
+		<style name="style_bare" />
+		<lv_obj
+			align="left_mid"
+			width="content"
+			height="content"
+			flex_flow="row"
+			scrollable="false"
+			clickable="false"
+			style_pad_left="20"
+			style_pad_column="12"
+		>
+			<style name="style_bare" />
+			<lv_label text="{subject_clock}" />
+			<!-- Font Awesome's WiFi, U+F1EB: sand while connected, red while not -->
+			<lv_label text="" style_text_color="{subject_wifi_connected == 1 ? color_sand : color_red}" />
+		</lv_obj>
+		<lv_obj
+			align="right_mid"
+			width="content"
+			height="content"
+			flex_flow="row"
+			scrollable="false"
+			clickable="false"
+			style_pad_column="8"
+		>
+			<style name="style_bare" />
+			<!-- FontAwesome's bolt, U+F0E7 -->
+			<lv_label text="" hidden="{subject_charging == 0}" />
+			<lv_label text="{subject_battery}" style_pad_right="20" />
+		</lv_obj>
+	</view>
+	<previews>
+		<preview
+			name="charging"
+			width="410"
+			height="56"
+			style_bg_color="0x000000"
+			style_bg_opa="100%"
+			style_text_color="0xD1BFB0"
+			style_text_font="font_bar"
+		/>
+	</previews>
+</component>

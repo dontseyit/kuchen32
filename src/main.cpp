@@ -39,8 +39,6 @@ static constexpr uint32_t TOUCH_HOLD_MS = 100;
 static constexpr uint8_t BOOT_BUTTON = 9;  // pressed = LOW
 static constexpr uint8_t PWR_BUTTON = 18;  // pressed = HIGH; also the power chip's own key
 static constexpr uint32_t DEBOUNCE_MS = 30;
-static constexpr uint8_t BRIGHT = 0xD0;  // the display driver's own default
-static constexpr uint8_t DIM = 0x40;
 // After a nap: long enough to draw what changed, longer when a finger may be on its way.
 static constexpr uint32_t STAY_UP_MS = 60, STAY_UP_TOUCHED_MS = 1000;
 
@@ -82,11 +80,13 @@ static XPowersPMU pmu;
 static bool pmuOk = false;
 static int battery = -1;
 static bool charging = false;
+static int batteryMv = 0;
 static bool usbIn = true;         // until the power chip says otherwise: never sleep on a guess
 static uint32_t unpluggedAt = 0;
 
 int Board::batteryPercent() { return battery; }
 bool Board::charging() { return charging; }
+int Board::batteryMillivolts() { return batteryMv; }
 
 static void pmuPoll() {
   static uint32_t last = 0;
@@ -97,6 +97,7 @@ static void pmuPoll() {
   const char *usb = vbus ? "usb in" : "no usb";
   battery = pmu.getBatteryPercent();  // -1 = no battery connected
   charging = battery >= 0 && pmu.isCharging();
+  batteryMv = pmu.getBattVoltage();
   const bool powered = vbus || battery < 0;
   if (usbIn && !powered) unpluggedAt = last;
   usbIn = powered;
@@ -108,6 +109,13 @@ static void pmuPoll() {
     snprintf(text, sizeof(text), "%d%%, %u mV, charger %s, %s", battery, pmu.getBattVoltage(), state < 6 ? CHARGER[state] : "?", usb);
   }
   base.status().set("power", text);
+  if (uiOk) {
+    lv_mem_monitor_t m;
+    lv_mem_monitor(&m);
+    snprintf(text, sizeof(text), "%u of %u KB used, %u KB at most", (unsigned)((m.total_size - m.free_size) / 1024),
+             (unsigned)(m.total_size / 1024), (unsigned)(m.max_used / 1024));
+    base.status().set("lvgl", text);
+  }
 }
 
 static void flushCb(lv_display_t *disp, const lv_area_t *area, uint8_t *px) {
@@ -172,17 +180,35 @@ static const SettingDef CLOCK_AFTER = {
     .key = "clock_min", .label = "Idle clock after (minutes)", .kind = SettingKind::Number, .def = "2", .min = 1, .max = 60};
 static const SettingDef OFF_AFTER = {
     .key = "off_min", .label = "On battery: switch off after (minutes)", .kind = SettingKind::Number, .def = "10", .min = 1, .max = 240};
+static const SettingDef BRIGHTNESS = {
+    .key = "bright", .label = "Brightness (%)", .kind = SettingKind::Number, .def = "80", .min = 10, .max = 100};
+static const SettingDef DIMMED = {
+    .key = "dim", .label = "Brightness when dimmed (%)", .kind = SettingKind::Number, .def = "25", .min = 5, .max = 100};
 static Sleep::Limits limits;
+static uint8_t bright, dimmed;  // panel brightness, 0..255
+static Sleep::Stage stage = Sleep::Stage::Awake;
 
-static void readLimits() {
+static void applyBrightness() {
+  if (stage < Sleep::Stage::ScreenOff) gfx->setBrightness(stage == Sleep::Stage::Awake ? bright : dimmed);
+}
+
+// Read once and on every change: each read is an NVS lookup.
+static void readSettings() {
   limits = {(uint32_t)base.settings().getInt(CLOCK_AFTER.key) * 60000, (uint32_t)base.settings().getInt(OFF_AFTER.key) * 60000};
+  bright = (uint8_t)(base.settings().getInt(BRIGHTNESS.key) * 255 / 100);
+  dimmed = (uint8_t)(base.settings().getInt(DIMMED.key) * 255 / 100);
 }
 
 static void sleepBegin() {
   base.settings().add(CLOCK_AFTER);
   base.settings().add(OFF_AFTER);
-  base.settings().onChange([](const char *) { readLimits(); });
-  readLimits();
+  base.settings().add(BRIGHTNESS);
+  base.settings().add(DIMMED);
+  base.settings().onChange([](const char *) {
+    readSettings();
+    applyBrightness();
+  });
+  readSettings();
   pinMode(BOOT_BUTTON, INPUT_PULLUP);
   pinMode(PWR_BUTTON, INPUT);
   // Light sleep lets go of every pin by default. These must hold their level, or
@@ -227,7 +253,8 @@ static void enterStage(Sleep::Stage from, Sleep::Stage to) {
     lv_refr_now(nullptr);  // the new picture first, then the light
     gfx->displayOn();
   }
-  if (!off) gfx->setBrightness(to == Stage::Awake ? BRIGHT : DIM);
+  stage = to;
+  applyBrightness();
   if (to == Stage::PowerOff) {
     pmu.shutdown();  // everything but the RTC loses power here
     delay(500);
@@ -237,7 +264,6 @@ static void enterStage(Sleep::Stage from, Sleep::Stage to) {
 
 static void sleepLoop() {
   using Sleep::Stage;
-  static Stage stage = Stage::Awake;
   static uint32_t upSince = 0, stayUp = 0, checkedAt = 0;
   static bool portalOpen = false;
   if (millis() - checkedAt >= 100) {  // asking the WiFi driver for its clients is not free
@@ -252,8 +278,7 @@ static void sleepLoop() {
                           .portalOpen = portalOpen};
   const Stage want = Sleep::stageFor(now, limits);
   if (want != stage) {
-    enterStage(stage, want);
-    stage = want;
+    enterStage(stage, want);  // sets stage
     upSince = millis();
     stayUp = STAY_UP_TOUCHED_MS;
   }
@@ -307,6 +332,7 @@ void setup() {
   else LOG_W("rtc init failed, continuing without it");
 
   base.status().add("power", "Power");
+  base.status().add("lvgl", "LVGL memory");
   Sound::begin(base);
   sleepBegin();
 
