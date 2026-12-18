@@ -1,5 +1,5 @@
 // kuchen32 firmware: board bring-up (display, touch, power chip) next to esp-base
-// (WiFi, time, web portal, OTA). Imu is available but not started (see Imu.h).
+// (WiFi, time, web portal, OTA).
 // The apps are in Apps.cpp, what they show in Screens.cpp.
 // Display and touch code follows examples/06_LVGL_Arduino_v9.
 #include <Arduino.h>

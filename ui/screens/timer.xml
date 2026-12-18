@@ -1,6 +1,6 @@
 <!-- The timer: one of two timers, set with the four corners, started and reset below.
      The firmware fills two areas: "digits" (it draws the large numerals, in the area's text
-     color) and "disc" (it moves the edge between plum and steel as the time runs out).
+     color; leave the area empty) and "disc" (it moves the edge between plum and steel as the time runs out).
      Taps: ui_timer_add (user_data = seconds), ui_timer_reset, ui_timer_toggle (start or pause),
      ui_timer_switch (to the other timer). The top bar leads to the launcher (ui_go_home). -->
 <screen>
@@ -140,7 +140,7 @@
 			style_bg_grad_stop="255"
 		/>
 
-		<!-- The firmware draws the numerals here, in this text color. The label is a sample for the preview -->
+		<!-- The firmware draws the numerals here, in this text color. Leave it empty -->
 		<lv_obj
 			name="digits"
 			x="17"
@@ -154,11 +154,6 @@
 			style_pad_all="0"
 			style_text_color="{color_sand}"
 		>
-			<lv_label
-				align="center"
-				text="05:30"
-				style_text_font="font_title"
-			/>
 		</lv_obj>
 
 		<!-- The other timer: its number and time; a tap switches to it -->

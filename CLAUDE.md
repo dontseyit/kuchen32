@@ -8,7 +8,7 @@ Pins and measured hardware data: [docs/hardware.md](docs/hardware.md).
 `pio` is not on PATH; use `~/.platformio/penv/bin/pio`.
 
 - `pio run` builds the firmware (env `kuchen32`).
-- `pio test -e native` runs host tests for hardware-free logic (`src/ImuCal.h`, `src/Countdown.h`, `src/Units.h`, `src/Sleep.h`).
+- `pio test -e native` runs host tests for hardware-free logic (`src/Countdown.h`, `src/Units.h`, `src/Sleep.h`).
 - `pio test -e screens` runs the real screens (`src/Screens.cpp`) on the host and taps through them. With `SCREENS_OUT=<folder>` it also saves a picture of each screen: look at them after every UI change.
 - The user flashes the board and reports logs. Ask for device behaviour verification.
 
@@ -33,11 +33,11 @@ Setup in `platformio.ini`:
 - The firmware talks to the screens through the subjects in `ui/globals.xml` (it writes them) and the `event_cb` callbacks (it defines them, with C linkage).
 - Check XML with the CLI: `lvglpro validate ui` works without signing in for up to 10 XML files. Generating C needs `lvglpro login` or the editor's export (Ctrl+E).
 - Migration, one screen at a time. Done: launcher, timer, Settings and Units (`ui/screens/*.xml`). Still built by hand in `src/Screens.cpp`: the alarm and the idle screen, both on `lv_layer_top()`.
-- The timer screen has two areas the firmware fills: `digits` (it draws the numerals in the area's text color) and `disc` (it moves the edge between plum and steel). The sample inside `digits` is for the editor's preview.
+- The firmware fills three named areas, which stay empty in the XML: `digits` (it draws the numerals in the area's text color) and `disc` (it moves the edge between plum and steel) in `timer.xml`, `list` in `units.xml`.
 - The CLI checks at most 10 XML files without signing in, and the project has more: to check a change, copy `project.xml`, `globals.xml`, `fonts/` and the changed files with what they use into a scratch folder and validate that.
-- Settings and Units follow Apple's Human Interface Guidelines (dark mode, inset grouped cards, Inter in place of SF Pro). Units' list is filled by the firmware from `src/Units.h` with `info_row` cells (`link="true"` for rows that lead on); the rows in `units.xml` are samples for the editor's preview.
+- Settings and Units follow Apple's Human Interface Guidelines (dark mode, inset grouped cards, Inter in place of SF Pro). Units' list is filled by the firmware from `src/Units.h` with `info_row` cells (`link="true"` for rows that lead on).
 - Every view is a screen of its own: `loadScreen()` shows it and deletes the one before. The idle screen and the alarm are on `lv_layer_top()` and cover any of them.
-- `ui_init()` sets LVGL's simple theme; the hand-built views style everything themselves.
+- `ui_init()` sets LVGL's simple theme; the hand-built views (alarm, idle screen) style everything themselves.
 - A name in `ui/globals.xml` becomes an upper-case macro in `ui_gen.h` (`corner` → `CORNER`): do not use those names in C++.
 
 ## Structure
@@ -45,7 +45,7 @@ Setup in `platformio.ini`:
 - `src/main.cpp`: board bring-up (display, touch, RTC, power chip, BOOT button, dimming).
 - `src/Sleep.h`: when the device dims, shows the idle clock, turns the screen off or powers off. `sleepLoop()` in `main.cpp` acts on it. The times are portal settings (`clock_min`, `off_min`).
 - `src/Screens.*`: everything that is drawn. LVGL only, no Arduino, so the host test can run it. Changes to the model call `refreshSoon()`; never rebuild a screen from inside an LVGL event.
-- `src/Apps.cpp`: launcher, timer, units and the status service as esp-base apps. They only navigate, feed the status bar and ring.
+- `src/Apps.cpp`: launcher, timer, Units, Settings and the status service as esp-base apps. They only navigate, feed the screens and ring.
 - `src/Countdown.h`: the timer logic. It computes from `millis()`, so timers run whatever the screen shows.
 - `src/Units.h`: the tables of the Units app. Never change a weight without a source: they are listed in [docs/superpowers/specs/2026-12-17-units-design.md](docs/superpowers/specs/2026-12-17-units-design.md), and `test/test_units` compares every value with Health Canada's table.
 - `src/Sound.*`: the alarm beep, played by its own task.
@@ -64,14 +64,7 @@ Setup in `platformio.ini`:
   - A touch ends when the chip reports 0 fingers, or after 100 ms without an interrupt (`TOUCH_HOLD_MS`).
 - **Sound (ES8311 codec, I²C 0x18, `src/Sound.*`):** I²S on MCLK 19, BCLK 20, LRCK 22, data 23; amplifier enable on GPIO 6, high = on. The register table only fits 16 kHz with MCLK = 256 x rate. I²C writes to the codec happen on the loop task only. `beep [volume]` in the console tests it; the portal has the alarm volume. The microphone codec (ES7210) is not used.
 - **I²C:** touch, IMU, RTC and PMU share one bus (SDA 8, SCL 7, 400 kHz). The PMU interrupt is not wired to the MCU.
-- **IMU (QMI8658, address 0x6B, `src/Imu.*`, `src/ImuCal.h`):**
-  - Compiled but not started: `main.cpp` does not call `Imu::begin()`. Add `Imu::begin(base)` after `Wire.begin()` and `Imu::loop()` in `loop()`; the task then samples 224 times a second.
-  - Axes, looking at the screen: +X top edge, +Y left edge, +Z out of the screen. Right-handed; gyro follows the right-hand rule.
-  - Raw bias is large (accelerometer about 0.11 g, gyro about 4.5 °/s). Use only the calibrated `acc` / `gyr` values.
-  - `imu cal` in the console runs a six-face calibration and stores offsets in NVS namespace `imu`.
-  - Set to 224.2 Hz, ±16 g, ±1024 °/s, about 30 Hz bandwidth. The real rate on the first unit is 218.1 Hz; take time from the MCU timestamp of each sample, not the nominal rate.
-  - A high-priority task reads each sample on the data-ready edge (INT2, GPIO 17) and queues it for `loop()`. It uses the I²C HAL (`i2cWriteReadNonStop`), never `Wire`, whose buffers belong to the loop task. After `Imu::begin()` nothing else may talk to the sensor.
-  - Do not use the sensor's FIFO: samples arriving while it is read are discarded (datasheet 8.7).
+- **IMU (QMI8658, address 0x6B):** not used. Its driver and six-face calibration were removed; they are in git history up to commit 17e35b3, the measured data is in [docs/hardware.md](docs/hardware.md).
 - **PMU (AXP2101):** the firmware leaves charger and rail settings at the board defaults (charger 4200 mV, 200 mA). It sets the power-on press of the PWR button to 128 ms and switches the board off with `shutdown()`. Include `pin_config.h` before `XPowersLib.h`; it selects the chip.
 - **Sleep** (wiring and figures in [docs/hardware.md](docs/hardware.md)):
   - No button and no touch can end deep sleep, so it is not used. On battery the chip naps in light sleep; with no timer running the power chip cuts all power, and only PWR or USB turns it on.
@@ -86,7 +79,7 @@ Setup in `platformio.ini`:
 
 ## Status
 
-- **Firmware now (0.3.0):** launcher with two apps: the kitchen timer (two timers, alarm with sound and flashing screen) and Units (what cups and spoons hold and weigh). Two tiles fill the launcher; a third and fourth app need half-width tiles.
-- **Verified on the device:** display, touch, IMU sampling and calibration, PMU, WiFi, portal and clock on esp-base 2.1.0, launcher, timer, alarm and speaker.
-- **Not verified on the device:** all of sleep: idle clock, naps and waking from them, alarm out of a nap, power off and PWR; the Units app, above all how smoothly its lists scroll; the timer layout with the corners as buttons (2026-12-17), legibility of the "Retrotronic DX" colours when dimmed, BOOT button.
+- **Firmware now (0.5.0):** launcher, timer (two timers, alarm with sound and flashing screen), Units, Settings; sleep in stages on battery.
+- **Verified on the device:** display, touch, PMU, WiFi, portal and clock on esp-base 2.1.0, launcher, timer, alarm, speaker, sleep, LVGL 9.6.1.
+- **Not verified on the device:** the Settings and Units screens from the editor (look, scrolling, LVGL memory in the portal's Device tab), the BOOT button.
 - **Not brought up:** microphones.

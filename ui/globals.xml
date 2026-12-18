@@ -43,16 +43,16 @@
 
 	<!-- Written by the firmware (src/Screens.cpp), shown by the screens -->
 	<subjects>
-		<string name="subject_clock" value="14:32" help="Local time, HH:MM; --:-- until it is known" />
-		<string name="subject_battery" value="82%" help="Battery percentage, or USB without a battery" />
+		<string name="subject_clock" value="--:--" help="Local time, HH:MM; --:-- until it is known" />
+		<string name="subject_battery" value="" help="Battery percentage, or USB without a battery" />
 		<int name="subject_charging" value="0" min_value="0" max_value="1" help="1 while the battery charges" />
-		<int name="subject_wifi_connected" value="1" min_value="0" max_value="1" help="1 while connected to a network: the WiFi icon is sand, else red" />
-		<string name="subject_wifi_network" value="HomeNet" help="Name of the network, or Not connected" />
-		<string name="subject_wifi_address" value="192.168.1.23" help="IP address on the network, or a dash" />
-		<string name="subject_battery_details" value="82 %, charging" help="Battery level and whether it charges, or On USB" />
-		<string name="subject_battery_voltage" value="4.01 V" help="Battery voltage, or a dash" />
-		<string name="subject_firmware" value="0.5.0" help="Firmware version" />
-		<string name="subject_uptime" value="3 h 12 min" help="Time since the last start" />
+		<int name="subject_wifi_connected" value="0" min_value="0" max_value="1" help="1 while connected to a network: the WiFi icon is sand, else red" />
+		<string name="subject_wifi_network" value="" help="Name of the network, or Not connected" />
+		<string name="subject_wifi_address" value="" help="IP address on the network, or a dash" />
+		<string name="subject_battery_details" value="" help="Battery level and whether it charges, or On USB" />
+		<string name="subject_battery_voltage" value="" help="Battery voltage, or a dash" />
+		<string name="subject_firmware" value="" help="Firmware version" />
+		<string name="subject_uptime" value="" help="Time since the last start" />
 		<int name="subject_timers_running" value="0" min_value="0" max_value="2" help="How many timers have time on them" />
 		<!-- The timer screen shows one timer; the firmware writes these for it -->
 		<int name="subject_timer_running" value="0" min_value="0" max_value="1" help="1 while the shown timer counts down: Pause instead of Start, no + buttons" />
@@ -60,7 +60,7 @@
 		<string name="subject_timer_other_number" value="2" help="Number of the other timer" />
 		<string name="subject_timer_other_time" value="00:00" help="Time left on the other timer" />
 		<string name="subject_units_title" value="Units" help="Title of the Units screen: Units, a category or an ingredient" />
-		<string name="subject_timer_times" value="05:12" help="Time left of each timer with time on it, one per line" />
+		<string name="subject_timer_times" value="" help="Time left of each timer with time on it, one per line" />
 
 		<!-- Settings: the firmware keeps them equal to the portal's settings of the same meaning -->
 		<int name="subject_volume" value="75" min_value="0" max_value="100" help="Alarm volume in % (portal: alarm_vol)" />

@@ -338,7 +338,7 @@ void buildTimer() {
   lv_obj_t *screen = lv_screen_active();
   drain = lv_obj_find_by_name(screen, "disc");
   digits = lv_obj_find_by_name(screen, "digits");
-  lv_obj_clean(digits);  // the editor's sample
+  lv_obj_clean(digits);  // anything placed there in the editor
   digitText[0] = '\0';
   lv_obj_add_event_cb(digits, drawDigits, LV_EVENT_DRAW_MAIN, digitText);
   refreshTimer();
@@ -387,7 +387,7 @@ void buildUnits() {
   setSubject(subject_units_title, item != nullptr ? item->name : group != nullptr ? group->name : category == UNITS_VOLUMES ? "Cups & Spoons" : "Units");
   showMade(units_create);
   lv_obj_t *list = lv_obj_find_by_name(lv_screen_active(), "list");
-  lv_obj_clean(list);  // the editor's samples
+  lv_obj_clean(list);  // anything placed there in the editor
   // Centre the column too, not only the cards in it: a list with nothing as wide
   // as the screen would otherwise sit at the left. units.xml says the same.
   lv_obj_set_style_flex_track_place(list, LV_FLEX_ALIGN_CENTER, LV_PART_MAIN);

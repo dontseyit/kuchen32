@@ -54,6 +54,8 @@ connected (`-1`), matching its current application behavior.
 
 ### IMU axis orientation
 
+The firmware does not use the IMU. Its driver and calibration code are in git history up to commit 17e35b3.
+
 Measured on the device on 2026-10-07 with the QMI8658 at I²C address `0x6B`,
 looking at the screen:
 

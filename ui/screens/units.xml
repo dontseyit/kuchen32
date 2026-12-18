@@ -1,7 +1,6 @@
 <!-- Units: what cups and spoons hold and weigh. After Apple's Human Interface Guidelines, like Settings.
      The firmware fills the list named "list" from src/Units.h, with info_row cells in cards and
-     headers and footers in the styles style_ios_header and style_ios_footer. The rows in the list
-     below are samples for the preview: the firmware replaces them.
+     headers and footers in the styles style_ios_header and style_ios_footer. Leave the list empty.
      The back button goes up one level, at the top to the launcher (ui_units_back). -->
 <screen>
 	<view
@@ -77,46 +76,6 @@
 			style_flex_cross_place="center"
 			style_flex_track_place="center"
 		>
-			<!-- Samples for the preview, replaced by the firmware -->
-			<lv_obj
-				scrollable="false"
-				clickable="false"
-				flex_flow="column"
-				style_margin_top="16"
-			>
-				<style name="style_ios_card" />
-				<info_row
-					title="Cups &amp; Spoons"
-					link="true"
-					separator="false"
-				/>
-			</lv_obj>
-			<lv_label text="INGREDIENTS">
-				<style name="style_ios_header" />
-			</lv_label>
-			<lv_obj scrollable="false" clickable="false" flex_flow="column">
-				<style name="style_ios_card" />
-				<info_row title="Flour &amp; Starch" link="true" />
-				<info_row title="Sugar &amp; Sweet" link="true" />
-				<info_row
-					title="Baking &amp; Salt"
-					link="true"
-					separator="false"
-				/>
-			</lv_obj>
-			<lv_label text="HONEY">
-				<style name="style_ios_header" />
-			</lv_label>
-			<lv_obj scrollable="false" clickable="false" flex_flow="column">
-				<style name="style_ios_card" />
-				<info_row title="1 cup" value="360 g" />
-				<info_row title="1 tbsp" value="22 g" separator="false" />
-			</lv_obj>
-			<lv_label
-				text="Level cups and spoons. 1 cup = 250 ml, 1 tbsp = 15 ml, 1 tsp = 5 ml."
-			>
-				<style name="style_ios_footer" />
-			</lv_label>
 		</lv_obj>
 	</view>
 </screen>
