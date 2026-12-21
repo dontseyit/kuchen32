@@ -18,7 +18,7 @@ struct Status {
   char network[33] = "";    // its name
   char address[16] = "";    // the device's address on it
   char device[48] = "";     // battery level and charging
-  char voltage[12] = "";    // battery voltage
+  char voltage[16] = "";    // battery voltage
   char uptime[24] = "";
   const char *firmware = "";
 };
