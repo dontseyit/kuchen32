@@ -44,7 +44,7 @@ Setup in `platformio.ini`:
 ## Structure
 
 - `src/main.cpp`: board bring-up (display, touch, RTC, power chip, buttons, dimming). BOOT goes back one level, PWR goes to the launcher; both wake the idle clock and stop an alarm.
-- `src/Sleep.h`: when the device dims, shows the idle clock, turns the screen off or powers off. `sleepLoop()` in `main.cpp` acts on it. The times are portal settings (`clock_min`, `off_min`).
+- `src/Sleep.h`: when the device dims, shows the idle clock, turns the screen off or powers off; also what counts as USB power and when WiFi stays on. `sleepLoop()` and `pmuPoll()` in `main.cpp` act on it. The times are portal settings (`clock_min`, `off_min`).
 - `src/Screens.*`: everything that is drawn. LVGL only, no Arduino, so the host test can run it. Changes to the model call `refreshSoon()`; never rebuild a screen from inside an LVGL event.
 - `src/Apps.cpp`: launcher, timer, Units, Recipes, Settings and the status service as esp-base apps. They only navigate, feed the screens and ring.
 - `src/Recipes.h`: a recipe's text form (name, then `amount<TAB>name` lines), its limits and the Turkish alphabetical order.

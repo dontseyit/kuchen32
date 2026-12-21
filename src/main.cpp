@@ -82,8 +82,7 @@ static int battery = -1;
 // Not "charging": inside Board::charging() that name is the function, and its address is always true.
 static bool batteryCharging = false;
 static int batteryMv = 0;
-static bool usbIn = true;         // until the power chip says otherwise: never sleep on a guess
-static uint32_t unpluggedAt = 0;
+static Sleep::Power power;
 
 int Board::batteryPercent() { return battery; }
 bool Board::charging() { return batteryCharging; }
@@ -101,9 +100,7 @@ static void pmuPoll() {
   battery = pmu.getBatteryPercent();  // -1 = no battery connected
   batteryCharging = battery >= 0 && pmu.isCharging();
   batteryMv = pmu.getBattVoltage();
-  const bool powered = vbus || battery < 0;
-  if (usbIn && !powered) unpluggedAt = last;
-  usbIn = powered;
+  power.update(last, vbus, battery);
   char text[48];
   if (battery < 0) {
     snprintf(text, sizeof(text), "no battery, %s", usb);
@@ -280,7 +277,7 @@ static void sleepLoop() {
   }
   const int32_t alarm = Screens::nextAlarm();
   const Sleep::Now now = {.idleMs = lv_display_get_inactive_time(nullptr),
-                          .batteryMs = usbIn ? 0 : millis() - unpluggedAt + 1,
+                          .batteryMs = power.batteryMs(millis()),
                           .timerRunning = alarm != Screens::NO_ALARM,
                           .ringing = Screens::ringing() >= 0,
                           .portalOpen = portalOpen};
@@ -289,14 +286,14 @@ static void sleepLoop() {
     // pmuPoll looks once a second. USB plugged in since then must not get the board
     // switched off on the charger: look again.
     if (want == Stage::PowerOff && pmu.isVbusGood()) {
-      usbIn = true;
+      power.usbIn = true;
       return;
     }
     enterStage(stage, want);  // sets stage
     upSince = millis();
     stayUp = STAY_UP_TOUCHED_MS;
   }
-  const bool radio = stage < Stage::Clock || usbIn || portalOpen;
+  const bool radio = Sleep::radioOn(stage, power.usbIn, portalOpen);
   base.wifi().setEnabled(radio);
   const bool held = digitalRead(BOOT_BUTTON) == LOW || digitalRead(PWR_BUTTON) == HIGH;
   if (radio || base.wifi().enabled() || held || millis() - upSince < stayUp) return;

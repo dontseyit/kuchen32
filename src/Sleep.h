@@ -1,5 +1,5 @@
-// When the device gets quieter, and for how long it may nap. No hardware:
-// main.cpp acts on it. Host tests: test/test_sleep.
+// When the device gets quieter, what powers it, and for how long it may nap. No
+// hardware: main.cpp acts on it. Host tests: test/test_sleep.
 #pragma once
 
 #include <stdint.h>
@@ -27,6 +27,22 @@ struct Limits {
   uint32_t offMs;
 };
 
+// Where the power comes from, from what the power chip says about once a second.
+struct Power {
+  bool usbIn = true;         // until the power chip says otherwise: never sleep on a guess
+  uint32_t unpluggedAt = 0;  // the update() that saw USB go
+
+  // battery: percent, -1 = none connected. A read that failed gives no USB and -1,
+  // and counts as USB like a board without a battery: it has no other power.
+  void update(uint32_t now, bool vbusGood, int battery) {
+    const bool powered = vbusGood || battery < 0;
+    if (usbIn && !powered) unpluggedAt = now;
+    usbIn = powered;
+  }
+  // For Now::batteryMs: 0 while plugged in, 1 or more on battery.
+  uint32_t batteryMs(uint32_t now) const { return usbIn ? 0 : now - unpluggedAt + 1; }
+};
+
 constexpr uint32_t DIM_MS = 60000;
 constexpr uint32_t NAP_MAX_MS = 60000;  // looks for USB at least this often
 constexpr int32_t NO_ALARM = INT32_MAX;
@@ -39,6 +55,10 @@ inline Stage stageFor(const Now &n, const Limits &l) {
   if (n.batteryMs == 0 || quiet < l.offMs || n.portalOpen) return Stage::Clock;
   return n.timerRunning ? Stage::ScreenOff : Stage::PowerOff;
 }
+
+// WiFi stays on, and the chip does not nap: until the idle clock, on USB, and while
+// somebody uses the portal.
+inline bool radioOn(Stage stage, bool usbIn, bool portalOpen) { return stage < Stage::Clock || usbIn || portalOpen; }
 
 // toChange: ms until the idle clock shows something new (a minute, a timer's second).
 // toAlarm: ms until the next timer is over, NO_ALARM when none runs.
