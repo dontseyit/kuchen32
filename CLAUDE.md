@@ -58,7 +58,7 @@ Setup in `platformio.ini`:
 ## Hardware facts
 
 - **RAM:** no PSRAM. LVGL has a 96 KB pool (`LV_MEM_SIZE`); about 170 KB heap was free with a 64 KB pool, so expect about 138 KB now. A full LVGL pool fails silently: objects are just missing. `test_no_memory_is_lost` keeps 15 % of it free. A full framebuffer does not fit, so LVGL renders in partial mode with a 20-line buffer.
-- **Flash:** any sector erase (filesystem write, NVS commit) stops every task for tens of milliseconds. The 9.9 MB `ffat` partition holds the recipes (`/recipes`); `FFat.begin(true)` in `RecipeStore.cpp` formatted the old ride log's leftover data on the first mount.
+- **Flash:** any sector erase (filesystem write, NVS commit) stops every task for tens of milliseconds. The 9.9 MB `ffat` partition holds the recipes (`/recipes`). `RecipeStore.cpp` formats it only on a board where it never mounted (NVS key `ffat_ok` in esp-base's namespace is 0); a partition that mounted before and now does not is left alone, the Device tab shows it, and `/api/recipes` answers 500.
 - **Display (CO5300, QSPI):** column offset 22. Redraw areas must be full width and cover even row pairs, or the panel shows artifacts.
 - **Touch (FT3168):**
   - Hardware-reset it through `TP_RESET` (GPIO 10) before init. The vendor examples skip this; the chip then stays in monitor mode across MCU resets and init fails.

@@ -22,6 +22,10 @@ volatile uint32_t recipesPageSeenAt = 0;
 
 namespace {
 
+// NVS, 1 once the partition has mounted. Only a board without it is formatted.
+constexpr const char *FFAT_OK = "ffat_ok";
+constexpr const char *NO_STORAGE = "the recipe storage does not mount, see the Device tab";
+
 String pathOf(int id) { return String("/recipes/") + id + ".txt"; }
 
 void reply(AsyncWebServerRequest *r, int code, const char *error) {
@@ -59,14 +63,17 @@ class RecipeStore : public App {
   RecipeStore() : App({.id = "recipe_store", .name = "Recipes on the flash", .tickHz = 10, .flags = AppHidden}) {}
 
   void begin(EspBase &base) override {
-    // The first mount formats the partition, which takes a few seconds once.
-    if (!FFat.begin(true)) {
-      LOG_E("recipes: no file system on the ffat partition, recipes cannot be stored");
-      return;
+    base.status().add("recipes", "Recipe storage");
+    const char *problem = mount(base.config());
+    _mounted = problem == nullptr;
+    base.status().set("recipes", _mounted ? "ready" : problem);
+    if (_mounted) {
+      scan();
+      Screens::loadRecipe = load;
+    } else {
+      LOG_E("recipes: the ffat partition %s", problem);
     }
-    scan();
-    Screens::loadRecipe = load;
-    routes(base.web());
+    routes(base.web());  // without the storage they answer with NO_STORAGE
   }
 
   void tick(uint32_t) override {
@@ -84,6 +91,21 @@ class RecipeStore : public App {
   }
 
  private:
+  // A new board is formatted, which takes a few seconds once. A partition that has
+  // mounted before and now does not is left alone: formatting would erase every recipe.
+  // Returns nullptr, or what is wrong.
+  static const char *mount(ConfigStore &config) {
+    const bool known = config.getInt(FFAT_OK, 0) != 0;
+    bool ok = FFat.begin(false);
+    if (!ok && !known) {
+      LOG_W("recipes: no file system on the ffat partition yet, formatting it");
+      ok = FFat.begin(true);
+    }
+    if (ok && !known) config.setInt(FFAT_OK, 1);
+    if (ok) return nullptr;
+    return known ? "does not mount; not formatted, the recipes may still be on it" : "does not mount and cannot be formatted";
+  }
+
   struct Change {
     int id = 0;
     bool remove = false;
@@ -140,6 +162,7 @@ class RecipeStore : public App {
     // The list, or with ?id= the stored text of one.
     web.on("/api/recipes", HTTP_GET, [this](AsyncWebServerRequest *r) {
       recipesPageSeenAt = millis();
+      if (!_mounted) return reply(r, 500, NO_STORAGE);
       const int id = idOf(r);
       JsonDocument doc;
       {
@@ -167,6 +190,7 @@ class RecipeStore : public App {
       recipesPageSeenAt = millis();
       const char *text = json["text"] | "";
       const int id = json["id"] | 0;
+      if (!_mounted) return reply(r, 500, NO_STORAGE);
       if (const char *why = Recipes::check(text, strlen(text))) return reply(r, 400, why);
       std::lock_guard<std::mutex> hold(_lock);
       if (_pending.waiting) return reply(r, 503, "busy");
@@ -178,6 +202,7 @@ class RecipeStore : public App {
 
     web.on("/api/recipes", HTTP_DELETE, [this](AsyncWebServerRequest *r) {
       recipesPageSeenAt = millis();
+      if (!_mounted) return reply(r, 500, NO_STORAGE);
       const int id = idOf(r);
       std::lock_guard<std::mutex> hold(_lock);
       if (_pending.waiting) return reply(r, 503, "busy");
@@ -187,6 +212,7 @@ class RecipeStore : public App {
     });
   }
 
+  bool _mounted = false;  // set in begin(), before the routes exist
   std::mutex _lock;  // guards _pending, and Screens::recipes against the handlers' reads
   Change _pending;   // one change at a time, until tick() has applied it; another one meanwhile gets 503
 };
