@@ -399,6 +399,37 @@ static void test_recipes() {
   TEST_ASSERT_TRUE(visible("Timer"));
 }
 
+// The most LVGL memory a cook can need at once: the 40-ingredient recipe open, both
+// timers running, the idle clock over it, and the alarm over that. The peak check
+// of test_no_memory_is_lost covers it.
+static void test_worst_case() {
+  home();
+  tap(298, 336);
+  open("Fındıklı kurabiye");
+  TEST_ASSERT_TRUE(visible("1 yemek kaşığı"));
+  Screens::timers[0].add(30000);
+  Screens::timers[0].start(nowMs);
+  Screens::timers[1].add(10 * 60000);
+  Screens::timers[1].start(nowMs);
+  Screens::showIdle(true);
+  run(200);
+  TEST_ASSERT_TRUE(visible("Timer 1", lv_layer_top()) && visible("Timer 2", lv_layer_top()));
+  run(31000);
+  TEST_ASSERT_EQUAL_INT(0, Screens::ringing());
+  TEST_ASSERT_TRUE(Screens::idleShown());  // main.cpp closes it a moment later
+  TEST_ASSERT_TRUE(visible("Touch to stop", lv_layer_top()));
+
+  Screens::showIdle(false);
+  tap(205, 280);
+  TEST_ASSERT_EQUAL_INT(-1, Screens::ringing());
+  Screens::timers[1].reset();
+  run(200);
+  TEST_ASSERT_FALSE(visible("Touch to stop", lv_layer_top()));
+  TEST_ASSERT_TRUE(visible("1 yemek kaşığı"));  // the recipe is still there
+  home();
+  TEST_ASSERT_TRUE(visible("Timer"));
+}
+
 static void test_idle_clock() {
   home();
   run(200);
@@ -535,7 +566,7 @@ static void test_all_numerals() {
 }
 
 // Every screen is rebuilt on every visit of an always-on device. The recipes are
-// the full list of 40 from test_recipes; the peak also includes its 40-ingredient recipe.
+// the full list of 40 from test_recipes; the peak also includes test_worst_case.
 static void test_no_memory_is_lost() {
   Screens::timers[0].reset();
   lv_mem_monitor_t before, after;
@@ -612,6 +643,7 @@ int main(int, char **) {
   RUN_TEST(test_units_scrolling);
   RUN_TEST(test_fonts_have_the_turkish_letters);
   RUN_TEST(test_recipes);
+  RUN_TEST(test_worst_case);
   RUN_TEST(test_idle_clock);
   RUN_TEST(test_settings);
   RUN_TEST(test_all_numerals);
