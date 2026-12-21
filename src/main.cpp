@@ -266,7 +266,7 @@ static void enterStage(Sleep::Stage from, Sleep::Stage to) {
   if (to == Stage::PowerOff) {
     pmu.shutdown();  // everything but the RTC loses power here
     delay(500);
-    LOG_E("sleep: the power chip did not switch off");
+    LOG_E("sleep: the power chip did not switch off, trying again before every nap");
   }
 }
 
@@ -286,6 +286,12 @@ static void sleepLoop() {
                           .portalOpen = portalOpen};
   const Stage want = Sleep::stageFor(now, limits);
   if (want != stage) {
+    // pmuPoll looks once a second. USB plugged in since then must not get the board
+    // switched off on the charger: look again.
+    if (want == Stage::PowerOff && pmu.isVbusGood()) {
+      usbIn = true;
+      return;
+    }
     enterStage(stage, want);  // sets stage
     upSince = millis();
     stayUp = STAY_UP_TOUCHED_MS;
@@ -294,6 +300,7 @@ static void sleepLoop() {
   base.wifi().setEnabled(radio);
   const bool held = digitalRead(BOOT_BUTTON) == LOW || digitalRead(PWR_BUTTON) == HIGH;
   if (radio || base.wifi().enabled() || held || millis() - upSince < stayUp) return;
+  if (stage == Stage::PowerOff) pmu.shutdown();  // still running: the write in enterStage() did not get through
   stayUp = nap(stage);
   upSince = millis();
 }
