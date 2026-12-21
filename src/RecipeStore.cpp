@@ -56,6 +56,21 @@ bool load(int id, char *buf, size_t size) {
   return n > 0;
 }
 
+// For the page: the stored text of a recipe, "" when it cannot be read. The caller
+// holds the store's lock, so no write is under way.
+String textOf(int id) {
+  String text;
+  File f = FFat.open(pathOf(id));
+  char chunk[257];
+  while (f && text.length() < Recipes::MAX_BYTES) {
+    const size_t n = f.read((uint8_t *)chunk, min(sizeof(chunk) - 1, Recipes::MAX_BYTES - text.length()));
+    if (n == 0) break;
+    chunk[n] = '\0';
+    if (!text.concat(chunk)) return String();  // no memory: nothing is better than a part
+  }
+  return text;
+}
+
 }  // namespace
 
 class RecipeStore : public App {
@@ -132,9 +147,14 @@ class RecipeStore : public App {
 
   void apply(const Change &c) {
     const String path = pathOf(c.id);
+    // Held over the flash write too: the same file can be open twice (FATFS_FS_LOCK
+    // is 0), and a handler that reads it meanwhile would send half of it.
+    std::lock_guard<std::mutex> hold(_lock);
     if (c.remove) {
-      if (!FFat.remove(path)) LOG_W("recipes: could not delete %s", path.c_str());
-      std::lock_guard<std::mutex> hold(_lock);
+      if (!FFat.remove(path) && FFat.exists(path)) {
+        LOG_E("recipes: could not delete %s", path.c_str());
+        return;  // still on the flash, so it stays in the list
+      }
       Screens::recipes.remove(c.id);
     } else {
       // ponytail: written in place; a power cut in these milliseconds loses this one recipe.
@@ -146,7 +166,6 @@ class RecipeStore : public App {
       f.close();
       char name[Recipes::NAME_BYTES];
       nameOf(c.text.c_str(), name);
-      std::lock_guard<std::mutex> hold(_lock);
       Screens::recipes.put(c.id, name);  // the handler made sure there is room
     }
     LOG_I("recipes: %s %d", c.remove ? "deleted" : "saved", c.id);
@@ -165,10 +184,14 @@ class RecipeStore : public App {
       if (!_mounted) return reply(r, 500, NO_STORAGE);
       const int id = idOf(r);
       JsonDocument doc;
+      String text;
       {
         std::lock_guard<std::mutex> hold(_lock);
         if (id != 0) {
           if (Screens::recipes.find(id) == nullptr) return reply(r, 404, "there is no such recipe");
+          // Read here and sent from memory: a file streamed after this handler
+          // returns could be rewritten or deleted by tick() half way.
+          text = textOf(id);
         } else {
           JsonArray list = doc["recipes"].to<JsonArray>();
           for (int i = 0; i < Screens::recipes.count; ++i) {
@@ -178,7 +201,10 @@ class RecipeStore : public App {
           }
         }
       }
-      if (id != 0) return r->send(FFat, pathOf(id), "text/plain; charset=utf-8");
+      if (id != 0) {
+        if (text.isEmpty()) return reply(r, 500, "the recipe could not be read");
+        return r->send(200, "text/plain; charset=utf-8", text);
+      }
       doc["max"] = Recipes::MAX;
       String body;
       serializeJson(doc, body);
@@ -213,7 +239,7 @@ class RecipeStore : public App {
   }
 
   bool _mounted = false;  // set in begin(), before the routes exist
-  std::mutex _lock;  // guards _pending, and Screens::recipes against the handlers' reads
+  std::mutex _lock;  // guards _pending, and Screens::recipes and the files against the handlers' reads
   Change _pending;   // one change at a time, until tick() has applied it; another one meanwhile gets 503
 };
 REGISTER_APP(RecipeStore);
