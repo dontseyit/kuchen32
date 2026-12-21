@@ -12,7 +12,7 @@ Approved on 2026-12-17. On battery the device gets quieter in steps, down to ful
 | Screen off | 10 min (`off_min`), a timer is running | panel off, the chip naps until the timer is over | button, alarm |
 | Off | 10 min (`off_min`), no timer is running | the power chip cuts all power except the RTC's, about 40 uA | PWR, USB |
 
-- On USB power it stops at the idle clock and keeps WiFi on. Unplugging USB starts the ten minutes.
+- On USB power it stops at the idle clock and keeps WiFi on. Unplugging USB starts the ten minutes. USB counts as plugged in whenever the power chip sees good USB voltage (changed on 2026-12-21: before, it could miss USB while charging and switch off).
 - While somebody has the portal open, or a phone is on the device's access point, it stops at the idle clock and keeps WiFi on, so setup and updates are never cut off.
 - Switching off clears a paused timer. A running timer is never switched off.
 - The touch or press that wakes the idle clock does nothing else.

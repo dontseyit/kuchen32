@@ -43,7 +43,7 @@ Setup in `platformio.ini`:
 
 ## Structure
 
-- `src/main.cpp`: board bring-up (display, touch, RTC, power chip, BOOT button, dimming).
+- `src/main.cpp`: board bring-up (display, touch, RTC, power chip, buttons, dimming). BOOT goes back one level, PWR goes to the launcher; both wake the idle clock and stop an alarm.
 - `src/Sleep.h`: when the device dims, shows the idle clock, turns the screen off or powers off. `sleepLoop()` in `main.cpp` acts on it. The times are portal settings (`clock_min`, `off_min`).
 - `src/Screens.*`: everything that is drawn. LVGL only, no Arduino, so the host test can run it. Changes to the model call `refreshSoon()`; never rebuild a screen from inside an LVGL event.
 - `src/Apps.cpp`: launcher, timer, Units, Recipes, Settings and the status service as esp-base apps. They only navigate, feed the screens and ring.
@@ -69,7 +69,7 @@ Setup in `platformio.ini`:
 - **Sound (ES8311 codec, I²C 0x18, `src/Sound.*`):** I²S on MCLK 19, BCLK 20, LRCK 22, data 23; amplifier enable on GPIO 6, high = on. The register table only fits 16 kHz with MCLK = 256 x rate. I²C writes to the codec happen on the loop task only. `beep [volume]` in the console tests it; the portal has the alarm volume. The microphone codec (ES7210) is not used.
 - **I²C:** touch, IMU, RTC and PMU share one bus (SDA 8, SCL 7, 400 kHz). The PMU interrupt is not wired to the MCU.
 - **IMU (QMI8658, address 0x6B):** not used. Its driver and six-face calibration were removed; they are in git history up to commit 17e35b3, the measured data is in [docs/hardware.md](docs/hardware.md).
-- **PMU (AXP2101):** the firmware leaves charger and rail settings at the board defaults (charger 4200 mV, 200 mA). It sets the power-on press of the PWR button to 128 ms and switches the board off with `shutdown()`. Include `pin_config.h` before `XPowersLib.h`; it selects the chip.
+- **PMU (AXP2101):** the firmware leaves charger and rail settings at the board defaults (charger 4200 mV, 200 mA). It sets the power-on press of the PWR button to 128 ms and switches the board off with `shutdown()`. Include `pin_config.h` before `XPowersLib.h`; it selects the chip. USB counts as plugged in on `isVbusGood()`: `isVbusIn()` also needs bit 3 of STATUS2 clear, which the library does not explain, and a wrong "no USB" let the board switch off on the charger.
 - **Sleep** (wiring and figures in [docs/hardware.md](docs/hardware.md)):
   - No button and no touch can end deep sleep, so it is not used. On battery the chip naps in light sleep; with no timer running the power chip cuts all power, and only PWR or USB turns it on.
   - Light sleep lets go of every pin unless `gpio_sleep_sel_dis()` was called for it. An output that must hold its level needs that call.

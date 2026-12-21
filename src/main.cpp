@@ -79,13 +79,14 @@ static void rtcWrite(time_t now) {
 static XPowersPMU pmu;
 static bool pmuOk = false;
 static int battery = -1;
-static bool charging = false;
+// Not "charging": inside Board::charging() that name is the function, and its address is always true.
+static bool batteryCharging = false;
 static int batteryMv = 0;
 static bool usbIn = true;         // until the power chip says otherwise: never sleep on a guess
 static uint32_t unpluggedAt = 0;
 
 int Board::batteryPercent() { return battery; }
-bool Board::charging() { return charging; }
+bool Board::charging() { return batteryCharging; }
 int Board::batteryMillivolts() { return batteryMv; }
 
 static void pmuPoll() {
@@ -93,10 +94,12 @@ static void pmuPoll() {
   if (!pmuOk || millis() - last < 1000) return;
   last = millis();
   static const char *const CHARGER[] = {"trickle", "pre", "CC", "CV", "done", "off"};
-  const bool vbus = pmu.isVbusIn();
+  // USB voltage present. Not isVbusIn(): it also needs bit 3 of STATUS2 clear, which the
+  // library does not explain, and a wrong "no USB" lets the board switch off on the charger.
+  const bool vbus = pmu.isVbusGood();
   const char *usb = vbus ? "usb in" : "no usb";
   battery = pmu.getBatteryPercent();  // -1 = no battery connected
-  charging = battery >= 0 && pmu.isCharging();
+  batteryCharging = battery >= 0 && pmu.isCharging();
   batteryMv = pmu.getBattVoltage();
   const bool powered = vbus || battery < 0;
   if (usbIn && !powered) unpluggedAt = last;
@@ -158,8 +161,9 @@ static void touchReadCb(lv_indev_t *, lv_indev_data_t *data) {
   data->state = down ? LV_INDEV_STATE_PRESSED : LV_INDEV_STATE_RELEASED;
 }
 
-// BOOT goes back: one level in the units, else to the launcher. Both buttons wake
-// the idle clock and stop an alarm, for hands too wet for the screen.
+// BOOT goes back: one level in the units or recipes, else to the launcher. PWR goes
+// to the launcher from any app. Both buttons wake the idle clock and stop an alarm,
+// for hands too wet for the screen, and that press does nothing else.
 static void buttonPoll() {
   static bool pressed = false;
   static uint32_t changedAt = 0;
@@ -171,7 +175,9 @@ static void buttonPoll() {
   if (!pressed) return;
   lv_display_trigger_activity(nullptr);
   if (Screens::ringing() >= 0) Screens::dismiss();
-  else if (boot && !Screens::idleShown()) base.apps().key(InputCode::Back);
+  else if (Screens::idleShown()) return;
+  else if (boot) base.apps().key(InputCode::Back);
+  else base.apps().popToRoot();  // nothing happens on the launcher itself
 }
 
 // ---- Getting quieter (Sleep.h decides when) ---------------------------------------
