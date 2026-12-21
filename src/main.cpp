@@ -29,6 +29,9 @@ static constexpr uint32_t I2C_HZ = 400000;
 // The boot log prints the attempt number.
 static constexpr uint8_t TOUCH_INIT_TRIES = 5;
 static constexpr uint32_t TOUCH_INIT_RETRY_MS = 200;
+// A chip that did not start at boot is asked again while the device runs. Each try
+// for the touch chip blocks for its reset (about 70 ms).
+static constexpr uint32_t TOUCH_RETRY_MS = 60000, PMU_RETRY_MS = 10000;
 // The FT3168 pulses INT once when it finishes starting up, at least 70 ms after
 // reset (datasheet 3.4, no maximum given). Interrupts this soon after init are
 // that pulse, not a touch.
@@ -88,10 +91,30 @@ int Board::batteryPercent() { return battery; }
 bool Board::charging() { return batteryCharging; }
 int Board::batteryMillivolts() { return batteryMv; }
 
+// Charger and rail settings stay as the board ships them; the log shows what
+// they are. Only the PWR button is set: a short press turns the board on.
+static bool pmuBegin() {
+  if (!pmu.begin(Wire, AXP2101_SLAVE_ADDRESS, IIC_SDA, IIC_SCL)) return false;
+  pmu.setPowerKeyPressOnTime(XPOWERS_POWERON_128MS);
+  pmu.enableBattDetection();
+  pmu.enableBattVoltageMeasure();
+  pmu.enableVbusVoltageMeasure();
+  static const uint16_t TARGET_MV[] = {0, 4000, 4100, 4200, 4350, 4400};
+  const uint8_t target = pmu.getChargeTargetVoltage();
+  const uint8_t current = pmu.getChargerConstantCurr();
+  LOG_I("pmu ready, charger set to %u mV, %u mA", target < 6 ? TARGET_MV[target] : 0,
+        current <= 8 ? current * 25 : 200 + (current - 8) * 100);
+  return true;
+}
+
 static void pmuPoll() {
   static uint32_t last = 0;
-  if (!pmuOk || millis() - last < 1000) return;
+  if (millis() - last < (pmuOk ? 1000 : PMU_RETRY_MS)) return;
   last = millis();
+  if (!pmuOk) {  // without the power chip the device counts as on USB and never switches off on battery
+    pmuOk = pmuBegin();
+    if (!pmuOk) return;
+  }
   static const char *const CHARGER[] = {"trickle", "pre", "CC", "CV", "done", "off"};
   // USB voltage present. Not isVbusIn(): it also needs bit 3 of STATUS2 clear, which the
   // library does not explain, and a wrong "no USB" lets the board switch off on the charger.
@@ -156,6 +179,24 @@ static void touchReadCb(lv_indev_t *, lv_indev_data_t *data) {
   }
   data->point = point;
   data->state = down ? LV_INDEV_STATE_PRESSED : LV_INDEV_STATE_RELEASED;
+}
+
+static void touchIndev() {
+  lv_indev_t *indev = lv_indev_create();
+  lv_indev_set_type(indev, LV_INDEV_TYPE_POINTER);
+  lv_indev_set_read_cb(indev, touchReadCb);
+}
+
+// Without touch the device has only its two buttons, for weeks.
+static void touchRetry() {
+  static uint32_t triedAt = 0;
+  if (touchOk || millis() - triedAt < TOUCH_RETRY_MS) return;
+  triedAt = millis();
+  touchOk = touch->begin(I2C_HZ);
+  touchInitAt = millis();
+  if (!touchOk) return;
+  LOG_I("touch ready after all");
+  touchIndev();
 }
 
 // BOOT goes back: one level in the units or recipes, else to the launcher. PWR goes
@@ -315,11 +356,7 @@ static void uiBuild() {
   lv_display_set_flush_cb(disp, flushCb);
   lv_display_set_buffers(disp, buf, nullptr, bufBytes, LV_DISPLAY_RENDER_MODE_PARTIAL);
   lv_display_add_event_cb(disp, rounderCb, LV_EVENT_INVALIDATE_AREA, nullptr);
-  if (touchOk) {
-    lv_indev_t *indev = lv_indev_create();
-    lv_indev_set_type(indev, LV_INDEV_TYPE_POINTER);
-    lv_indev_set_read_cb(indev, touchReadCb);
-  }
+  if (touchOk) touchIndev();
 
   Screens::begin();
   uiOk = true;
@@ -360,24 +397,10 @@ void setup() {
     if (touchOk) LOG_I("touch ready on attempt %u", attempt);
     else delay(TOUCH_INIT_RETRY_MS);
   }
-  if (!touchOk) LOG_W("touch init failed, continuing without it");
+  if (!touchOk) LOG_W("touch init failed, trying again once a minute");
 
-  // Charger and rail settings stay as the board ships them; the boot log shows
-  // what they are. Only the PWR button is set: a short press turns the board on.
-  pmuOk = pmu.begin(Wire, AXP2101_SLAVE_ADDRESS, IIC_SDA, IIC_SCL);
-  if (pmuOk) {
-    pmu.setPowerKeyPressOnTime(XPOWERS_POWERON_128MS);
-    pmu.enableBattDetection();
-    pmu.enableBattVoltageMeasure();
-    pmu.enableVbusVoltageMeasure();
-    static const uint16_t TARGET_MV[] = {0, 4000, 4100, 4200, 4350, 4400};
-    const uint8_t target = pmu.getChargeTargetVoltage();
-    const uint8_t current = pmu.getChargerConstantCurr();
-    LOG_I("pmu ready, charger set to %u mV, %u mA", target < 6 ? TARGET_MV[target] : 0,
-          current <= 8 ? current * 25 : 200 + (current - 8) * 100);
-  } else {
-    LOG_W("pmu init failed, continuing without it");
-  }
+  pmuOk = pmuBegin();
+  if (!pmuOk) LOG_W("pmu init failed, trying again every 10 s");
 
   if (displayOk) uiBuild();
   if (uiOk) base.apps().start(nullptr, nullptr, "home");  // LVGL draws, so no Frame
@@ -389,6 +412,7 @@ void loop() {
   base.console().poll(Serial);
   pmuPoll();
   if (uiOk) {
+    touchRetry();
     buttonPoll();
     lv_timer_handler();
     sleepLoop();
