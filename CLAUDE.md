@@ -12,6 +12,7 @@ Pins and measured hardware data: [docs/hardware.md](docs/hardware.md).
 - `node test/recipes_page.js` checks the parser of the portal's Recipes page (`src/recipes.html`).
 - `pio test -e screens` runs the real screens (`src/Screens.cpp`) on the host and taps through them. With `SCREENS_OUT=<folder>` it also saves a picture of each screen: look at them after every UI change.
 - The user flashes the board and reports logs. Ask for device behaviour verification.
+- Release: set `FW_VERSION` in `platformio.ini`, commit, then push the tag (`git tag v0.5.0 && git push origin v0.5.0`). `.github/workflows/flasher.yml` builds it and deploys the web flasher (`flasher/`) to https://dontseyit.github.io/kuchen32/. It stops if the tag is not `FW_VERSION`.
 
 Setup in `platformio.ini`:
 
@@ -55,6 +56,13 @@ Setup in `platformio.ini`:
 - `src/Sound.*`: the alarm beep, played by its own task.
 - Design: [docs/superpowers/specs/2026-12-17-launcher-timer-design.md](docs/superpowers/specs/2026-12-17-launcher-timer-design.md).
 
+## Web flasher (`flasher/`)
+
+- One page with ESP Web Tools (pinned, from unpkg). The firmware files are only on the deployed page, not in git.
+- It writes the four parts of the build, not `firmware.factory.bin`: that one also overwrites NVS (WiFi, settings). If the partition table changes, change the offsets in `flasher/manifest.json`.
+- `examples/` is not in the repo, so the workflow takes the drivers from Waveshare's repo at a fixed commit, where they are identical (compared on 2026-12-22).
+- GitHub settings it needs: Pages source "GitHub Actions", and a tag rule `v*` in the `github-pages` environment.
+
 ## Hardware facts
 
 - **RAM:** no PSRAM. LVGL has a 96 KB pool (`LV_MEM_SIZE`); about 170 KB heap was free with a 64 KB pool, so expect about 138 KB now. A full LVGL pool fails silently: objects are just missing. `test_no_memory_is_lost` keeps 15 % of it free. A full framebuffer does not fit, so LVGL renders in partial mode with a 20-line buffer.
@@ -86,5 +94,5 @@ Setup in `platformio.ini`:
 
 - **Firmware now (0.5.0):** launcher, timer (two timers, alarm with sound and flashing screen), Units, Recipes (entered in the portal), Settings; sleep in stages on battery.
 - **Verified on the device:** display, touch, PMU, WiFi, portal and clock on esp-base 2.1.0, launcher, timer, alarm, speaker, sleep, LVGL 9.6.1.
-- **Not verified on the device:** the Settings and Units screens from the editor (look, scrolling, LVGL memory in the portal's Device tab), the BOOT button, Recipes (portal page, FAT partition, Turkish letters), the recovery paths (codec set up again at an alarm, power chip and touch retries, the switch-off sent again, no format of a partition that mounted before).
+- **Not verified on the device:** the Settings and Units screens from the editor (look, scrolling, LVGL memory in the portal's Device tab), the BOOT button, Recipes (portal page, FAT partition, Turkish letters), the recovery paths (codec set up again at an alarm, power chip and touch retries, the switch-off sent again, no format of a partition that mounted before), the web flasher.
 - **Not brought up:** microphones.

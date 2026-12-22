@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Install kuchen32</title>
+<meta name="description" content="Install kuchen32 on the Waveshare ESP32-C6-Touch-AMOLED-2.06 from the browser.">
+<link rel="icon" href="watch.webp">
+<!-- The web flasher. .github/workflows/flasher.yml adds the firmware, fills in the version and
+     deploys it. The colors are those of the portal's Recipes page (src/recipes.html). -->
+<script type="module" src="https://unpkg.com/esp-web-tools@10.5.2/dist/web/install-button.js?module"></script>
+<style>
+:root { --sand: #D1BFB0; --field: #E8DED5; --plum: #392B35; --muted: #52434C; }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--sand); color: var(--plum); font: 16px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, system-ui, sans-serif; }
+main { min-height: 100vh; padding: 48px 24px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 28px; text-align: center; }
+img { width: 280px; max-width: 80%; height: auto; }
+h1 { margin: 0; font-size: 40px; line-height: 1.1; letter-spacing: -0.02em; }
+p { margin: 0; max-width: 46ch; color: var(--muted); text-wrap: balance; }
+span { white-space: nowrap; }
+button { font: inherit; font-size: 18px; font-weight: 600; min-height: 52px; padding: 0 36px; border: 0; border-radius: 10px; background: var(--plum); color: var(--field); cursor: pointer; }
+:focus-visible { outline: 3px solid var(--plum); outline-offset: 2px; }
+[slot=unsupported] { color: var(--plum); font-weight: 600; }
+/* Until the installer has loaded, the button does nothing. */
+:not(:defined) > button { opacity: 0.5; pointer-events: none; }
+:not(:defined) > [slot=unsupported] { display: none; }
+/* The installer's own dialogs. */
+ewt-install-dialog, ewt-no-port-picked-dialog { --md-sys-color-primary: var(--plum); }
+</style>
+</head>
+<body>
+<main>
+<img src="watch.webp" width="560" height="735" alt="kuchen32 on the device: the launcher with Timer, Units and Recipes">
+<h1>kuchen32</h1>
+<esp-web-install-button manifest="manifest.json">
+  <button slot="activate">Install @VERSION@</button>
+  <p slot="unsupported">This browser cannot reach USB devices. Open this page in Chrome or Edge on a computer.</p>
+</esp-web-install-button>
+<p>Connect the Waveshare <span>ESP32-C6-Touch-AMOLED-2.06</span> by USB and pick “USB JTAG/serial debug unit”. When updating recipes and settings stay unless you click “Erase device”.</p>
+</main>
+</body>
+</html>

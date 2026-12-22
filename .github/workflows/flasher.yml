@@ -1,0 +1,56 @@
+# A version tag (v0.5.0) builds the firmware and puts it on the web flasher page:
+# https://dontseyit.github.io/kuchen32/
+name: Flasher
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency: pages
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.pages.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Check that the tag is the firmware's version
+        run: |
+          echo "VERSION=${GITHUB_REF_NAME#v}" >> "$GITHUB_ENV"
+          grep -F -- "-DFW_VERSION=\\\"${GITHUB_REF_NAME#v}\\\"" platformio.ini
+
+      # examples/ is not in the repo. This commit has the same drivers.
+      - name: Get the board's drivers
+        uses: actions/checkout@v7
+        with:
+          repository: waveshareteam/ESP32-C6-Touch-AMOLED-2.06
+          ref: 9378d715f0b149f3d8838e603df2fc0e6eee1469
+          sparse-checkout: examples/arduino/libraries
+          path: board
+
+      - name: Build
+        run: |
+          mv board/examples/arduino examples
+          pipx install pioarduino==6.2.1
+          pio run
+
+      # Four parts, not firmware.factory.bin: that one also overwrites the settings (NVS).
+      - name: Put the page together
+        run: |
+          cp .pio/build/kuchen32/{bootloader,partitions,firmware}.bin flasher/
+          cp ~/.platformio/packages/framework-arduinoespressif32/tools/partitions/boot_app0.bin flasher/
+          sed -i "s/@VERSION@/$VERSION/" flasher/index.html flasher/manifest.json
+
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: flasher
+      - uses: actions/deploy-pages@v5
+        id: pages

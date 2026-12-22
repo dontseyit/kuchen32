@@ -12,6 +12,10 @@ Recipes are pasted in the web portal:
 
 <img src="docs/screenshots/portal-recipes.png" width="480" alt="The portal's Recipes page: a pasted pancake recipe, the device preview beside it, the saved recipes below">
 
+## Install
+
+Connect the board by USB and open https://dontseyit.github.io/kuchen32/ in Chrome or Edge.
+
 ## Build
 
 ```sh
